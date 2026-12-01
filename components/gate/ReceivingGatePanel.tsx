@@ -342,6 +342,10 @@ export function ReceivingGatePanel() {
           value={query}
           onChangeText={setQuery}
           onSubmit={onManualSearch}
+          onPickPurchaseOrder={(po) => {
+            setQuery(po);
+            runSearch(po);
+          }}
           busy={search.isPending}
         />
       )}

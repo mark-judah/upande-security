@@ -715,8 +715,12 @@ export default function GateTab() {
                 onChange={setVisitorEntryGate}
                 label="Entry Gate"
               />
-              {/* Badges first: the server refuses check-in until the crew has them. */}
-              {selectedAppointment.name && workflowQuery.data && !workflowQuery.data.custom_check_out_time ? (
+              {/* Book -> host approves -> issue badges -> check in. Not before the
+                  host has approved, and not after check-in (they have them then). */}
+              {selectedAppointment.name &&
+              workflowQuery.data &&
+              !workflowQuery.data.custom_check_in_time &&
+              canCheckInFrom((workflowQuery.data.workflow_state as WorkflowState) ?? 'Open', approvalRequired) ? (
                 <ContractorBadgeIssuer appointment={selectedAppointment.name} />
               ) : null}
               <ActionButtons

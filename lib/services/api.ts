@@ -1171,6 +1171,18 @@ export type ReceivingSearchHit = {
   is_authorized: boolean;
 };
 export type ReceivingSearchMiss = { found: false; error: string };
+/** Type-ahead row: a supplier and how many open POs it has. */
+export type SupplierMatch = { supplier: string; supplier_name: string; open_pos: number };
+/** One open Purchase Order of the picked supplier. */
+export type SupplierPurchaseOrder = {
+  name: string;
+  supplier_name: string;
+  status: string;
+  transaction_date: string | null;
+  schedule_date: string | null;
+  company: string | null;
+  items_summary: string;
+};
 export type ReceivingSearchResult = ReceivingSearchHit | ReceivingSearchMiss;
 
 export type VerifyReceivingInput = {
@@ -1961,6 +1973,10 @@ export const api = {
     call<ReceivingSearchResult>('upande_security.api.gate_receiving.search_receiving_for_gate', {
       reference,
     }),
+  supplierMatches: (query: string) =>
+    call<SupplierMatch[]>('upande_security.api.gate_receiving.supplier_matches', { query }),
+  supplierPurchaseOrders: (supplier: string) =>
+    call<SupplierPurchaseOrder[]>('upande_security.api.gate_receiving.supplier_purchase_orders', { supplier }),
   verifyReceivingAtGate: (input: VerifyReceivingInput) =>
     call<VerifyReceivingResult>('upande_security.api.gate_receiving.verify_receiving_at_gate', input),
   confirmReceivingDeparture: (name: string, exit?: ReceivingExitCheck) =>
