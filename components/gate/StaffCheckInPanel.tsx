@@ -80,12 +80,19 @@ export function StaffCheckInPanel() {
     setPendingEmployee(null);
     setMatches([]);
 
-    // A gate badge (supplier, visitor or contractor) is not a staff ID -
-    // say what was scanned rather than looking it up as an employee.
+    // A gate badge is not a staff ID - say what was scanned rather than
+    // looking it up as an employee. A supplier-badge link still goes to the
+    // sticker lookup first: some stickers were printed with the QR of the
+    // supplier badge of the same name, and the server accepts that link for
+    // those stickers only (search_staff_vehicle_sticker).
     const badge = /\/(supplier-badge|visitor-received)\b/i.test(raw) ? extractBadgeNumber(raw) : '';
-    if (badge) {
-      const kind = /supplier-badge/i.test(raw) ? 'a supplier badge' : 'a visitor badge';
+    const supplierBadgeLink = /\/supplier-badge\b/i.test(raw);
+    const notStaffId = () => {
+      const kind = supplierBadgeLink ? 'a supplier badge' : 'a visitor badge';
       feedback.error(`${badge} is ${kind}, not a staff ID. Scan the employee's staff ID or sticker.`);
+    };
+    if (badge && (!supplierBadgeLink || awaitingDriver || !stickersEnabled)) {
+      notStaffId();
       return;
     }
 
@@ -121,13 +128,16 @@ export function StaffCheckInPanel() {
           });
           setDriverMode('owner');
           setEmployeeId(result.employee_id);
+        } else if (badge) {
+          // Not one of the misprinted stickers (or a server without the fix).
+          notStaffId();
         } else if (NOT_A_STICKER.test(result.error)) {
           applyEmployeeId();
         } else {
           feedback.error(result.error);
         }
       },
-      onError: () => applyEmployeeId(),
+      onError: () => (badge ? notStaffId() : applyEmployeeId()),
       onSettled: () => setResolvingScan(false),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
