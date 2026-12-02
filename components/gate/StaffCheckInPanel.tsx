@@ -16,7 +16,7 @@ import { EntryItemsSheet } from '@/components/gate/EntryItemsSheet';
 import type { VisitCarriedItem } from '@/lib/services/api';
 import { api } from '@/lib/services/api';
 import { useGateStore } from '@/lib/stores/gateStore';
-import { extractEmployeeId } from '@/lib/utils/qr';
+import { extractBadgeNumber, extractEmployeeId } from '@/lib/utils/qr';
 import { fmtTime, getDuration } from '@/lib/utils/date';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -79,6 +79,15 @@ export function StaffCheckInPanel() {
     const raw = pendingEmployee;
     setPendingEmployee(null);
     setMatches([]);
+
+    // A gate badge (supplier, visitor or contractor) is not a staff ID -
+    // say what was scanned rather than looking it up as an employee.
+    const badge = /\/(supplier-badge|visitor-received)\b/i.test(raw) ? extractBadgeNumber(raw) : '';
+    if (badge) {
+      const kind = /supplier-badge/i.test(raw) ? 'a supplier badge' : 'a visitor badge';
+      feedback.error(`${badge} is ${kind}, not a staff ID. Scan the employee's staff ID or sticker.`);
+      return;
+    }
 
     function applyEmployeeId() {
       const id = extractEmployeeId(raw);
