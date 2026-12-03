@@ -24,6 +24,7 @@ import { useAuthStore } from '@/lib/stores/authStore';
 import { useNetworkStore } from '@/src/core/network/store';
 import { ToastProvider } from '@/src/core/ui/Toast';
 import { DrawerItemsProvider, type DrawerItem } from '@/src/core/ui/drawer-items-context';
+import { useIsHost } from '@/lib/hooks/useMyVisits';
 import { initPatrolDb } from '@/lib/services/patrolDb';
 import { useSosWatcher } from '@/lib/hooks/useSosWatcher';
 import { useNearbyGuardAlerts } from '@/lib/hooks/useNearbyGuardAlerts';
@@ -61,6 +62,13 @@ const APPROVALS_DRAWER_ITEM: DrawerItem = {
 };
 
 // Its own screen, not under Patrol: the pipeline tracers are not guards.
+// Anyone visitors can come to see (login linked to an Employee).
+const MY_VISITORS_DRAWER_ITEM: DrawerItem = {
+  label: 'My Visitors',
+  route: 'my-visitors',
+  icon: 'people-circle-outline',
+};
+
 const PIPELINE_DRAWER_ITEM: DrawerItem = {
   label: 'Pipeline Trace',
   route: 'pipeline-trace',
@@ -206,6 +214,8 @@ export default function RootLayout() {
                   <Stack.Screen name="incident-new" />
                   <Stack.Screen name="patrol-active" />
                   <Stack.Screen name="sos-alert" />
+                  <Stack.Screen name="my-visitors" />
+                  <Stack.Screen name="visit-new" />
                   {/* Command Center sub-screens — pushed from the
                    *  app/(tabs)/command-center.tsx landing screen, same
                    *  top-level-stack-route pattern as incident-new above
@@ -252,9 +262,13 @@ function AppDrawerItems({
 }) {
   const hasCommandCenterAccess = useHasCommandCenterAccess();
   const canTracePipeline = useCanTracePipeline();
+  const isHost = useIsHost();
   const approvalWorkflowEnabled = useFeatureFlag('feature_visitor_approval_workflow');
   let drawerItems =
     isApprover && approvalWorkflowEnabled ? [...DRAWER_ITEMS, APPROVALS_DRAWER_ITEM] : DRAWER_ITEMS;
+  if (isHost) {
+    drawerItems = [...drawerItems, MY_VISITORS_DRAWER_ITEM];
+  }
   if (canTracePipeline) {
     drawerItems = [...drawerItems, PIPELINE_DRAWER_ITEM];
   }

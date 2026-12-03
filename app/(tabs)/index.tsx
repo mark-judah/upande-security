@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { useIsHost, useMyVisits } from '@/lib/hooks/useMyVisits';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -90,6 +91,8 @@ export default function HomeScreen() {
   const openIncidents = incidents.data?.filter((i) => OPEN_STATUSES.includes(i.status || 'Open')).length;
 
   const unread = useUnreadMessages().data?.unread ?? 0;
+  const isHost = useIsHost();
+  const waitingForMe = useMyVisits(isHost).data?.waiting.length ?? 0;
   const name = session.data?.full_name || email || 'Security user';
   const sh = shift.data;
 
@@ -168,6 +171,21 @@ export default function HomeScreen() {
         <Action label="Patrol" icon="walk-outline" route="/patrol" />
         <Action label="Messages" icon="chatbubbles-outline" route="/messages" badge={unread} />
       </View>
+      {/* Hosts: their own visitors - waiting for approval, today, upcoming. */}
+      {isHost ? (
+        <Pressable
+          onPress={() => router.push('/my-visitors')}
+          style={({ pressed }) => [s.incidentRow, { marginTop: spacing.md }, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="people-circle-outline" size={20} color={waitingForMe ? COLORS.warn : COLORS.text} />
+          <Text style={s.incidentText}>
+            {waitingForMe
+              ? `My Visitors · ${waitingForMe} waiting for you`
+              : 'My Visitors · schedule or approve visits'}
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+        </Pressable>
+      ) : null}
       {/* Pipeline tracers are not guards - their own entry, not under Patrol. */}
       {canTracePipeline ? (
         <Pressable

@@ -244,6 +244,65 @@ export type GuardLocation = {
   source: 'roster' | 'change' | 'record' | null;
 };
 
+// ---------------------------------------------------------------------------
+// My Visitors - a host's own visits (upande_security.api.visit_review)
+// ---------------------------------------------------------------------------
+export type MyVisit = {
+  name: string;
+  customer_name: string;
+  customer_phone_number?: string | null;
+  customer_organization?: string | null;
+  custom_visitor_type?: string | null;
+  scheduled_time?: string | null;
+  customer_details?: string | null;
+  workflow_state: string;
+  custom_check_in_time?: string | null;
+  custom_check_out_time?: string | null;
+  custom_mode_of_transport?: string | null;
+  custom_vehicles_number_plate?: string | null;
+  creation?: string;
+  /** Workflow actions the host may take now (waiting list only). */
+  actions?: string[];
+};
+
+export type MyVisitsResult = {
+  is_host: boolean;
+  employee?: string;
+  employee_name?: string;
+  /** False when the login lacks the workflow role (Visit Approver) needed to
+   *  approve - the screen then says who to ask instead of offering buttons. */
+  can_review?: boolean;
+  waiting: MyVisit[];
+  upcoming: MyVisit[];
+};
+
+export type ReviewVisitInput = {
+  name: string;
+  action: string;
+  /** Reschedule only: "YYYY-MM-DD HH:mm:ss" server (Nairobi) time. */
+  scheduled_time?: string;
+  note?: string;
+};
+
+export type HostBookVisitInput = {
+  visitor_name: string;
+  phone: string;
+  scheduled_time: string;
+  purpose?: string;
+  id_number?: string;
+  organization?: string;
+  transport?: string;
+  plate?: string;
+  colour?: string;
+};
+
+export type HostBookVisitResult = {
+  name: string;
+  customer_name: string;
+  scheduled_time: string;
+  workflow_state: string;
+};
+
 export type SessionInfo = {
   user: string;
   full_name: string;
@@ -2124,6 +2183,15 @@ export const api = {
     call<CustomerSearchHit[]>('search_customers', { query }),
   bookCustomerAppointment: (input: BookCustomerAppointmentInput) =>
     call<BookCustomerAppointmentResult>('book_customer_appointment', input),
+  // My Visitors (host's own view) - upande_security.api.visit_review.
+  myVisits: () => call<MyVisitsResult>('upande_security.api.visit_review.my_visits'),
+  reviewVisit: (input: ReviewVisitInput) =>
+    call<{ name: string; workflow_state: string; scheduled_time: string | null }>(
+      'upande_security.api.visit_review.review_visit',
+      input,
+    ),
+  hostBookVisit: (input: HostBookVisitInput) =>
+    call<HostBookVisitResult>('upande_security.api.visit_review.host_book_visit', input),
 
   // Command Center — Vehicle Sticker request approvals. Approve/reject are
   // role-gated server-side to System Manager/Security Head only (narrower

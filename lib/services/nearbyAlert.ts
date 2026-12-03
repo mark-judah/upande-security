@@ -151,6 +151,18 @@ export function handleIncomingPush(content: unknown, tapped = false): void {
       ? (content as { data?: unknown }).data
       : undefined;
 
+  // A host's visitor at the gate: a tap opens My Visitors to approve.
+  if (data && typeof data === 'object' && (data as { type?: unknown }).type === 'host_visitor') {
+    if (tapped) {
+      try {
+        router.push('/my-visitors');
+      } catch (e) {
+        if (__DEV__) console.warn('[nearbyAlert] failed to open /my-visitors:', e);
+      }
+    }
+    return;
+  }
+
   // Messages open only on a tap; arriving, they just refresh.
   if (isSecurityMessagePayload(data)) {
     handleSecurityMessagePush(data, tapped);
