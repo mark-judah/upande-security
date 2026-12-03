@@ -219,6 +219,7 @@ export default function RootLayout() {
                   <Stack.Screen name="command-center-performance" />
                   <Stack.Screen name="command-center-patrol-map" />
                   <Stack.Screen name="command-center-settings" />
+                  <Stack.Screen name="command-center-corrections" />
                 </Stack>
               </AppDrawerItems>
             </QueryClientProvider>

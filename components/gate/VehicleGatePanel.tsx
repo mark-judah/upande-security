@@ -14,7 +14,7 @@ import { useGateStore } from '@/lib/stores/gateStore';
 import { useFeedback } from '@/lib/hooks/useFeedback';
 import { GatePicker } from '@/components/gate/GatePicker';
 import { VehicleTaskLookup } from './VehicleTaskLookup';
-import { VehicleTaskResultCard } from './VehicleTaskResultCard';
+import { VehicleTaskResultCard, type VehicleTrip } from './VehicleTaskResultCard';
 import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 /**
@@ -91,6 +91,7 @@ export function VehicleGatePanel() {
     movement: VehicleMovementType,
     status: GateVerificationStatus,
     remarks: string,
+    trip: VehicleTrip,
   ) {
     if (!found) return;
     try {
@@ -101,6 +102,7 @@ export function VehicleGatePanel() {
           gate_verification_status: status,
           remarks: remarks || undefined,
           gate: gate ?? undefined,
+          ...trip,
         },
       });
       setFound(null);
@@ -153,6 +155,23 @@ export function VehicleGatePanel() {
                 ? `Recorded at ${verified.farm}, but no exit was on file for it — logged as an arrival with no logged departure.`
                 : `Recorded at ${verified.farm}. The trip is now complete.`}
           </Text>
+          {verified.driver_name || verified.exit_mileage || verified.entry_mileage ? (
+            <Text style={{ marginTop: 6, color: COLORS.textSecondary, fontSize: fontSize.sm, fontFamily: fontFamily.regular }}>
+              {[
+                verified.driver_name ? `Driver: ${verified.driver_name}` : '',
+                verified.movement_type === 'Exit' && verified.exit_mileage ? `Out at ${verified.exit_mileage} km` : '',
+                verified.movement_type === 'Entry' && verified.entry_mileage ? `In at ${verified.entry_mileage} km` : '',
+                verified.distance_km ? `${verified.distance_km} km driven` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          ) : null}
+          {verified.mileage_warning ? (
+            <Text style={{ marginTop: 6, color: COLORS.warn, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold }}>
+              {verified.mileage_warning}
+            </Text>
+          ) : null}
           <TouchableOpacity
             onPress={reset}
             activeOpacity={0.8}

@@ -3,6 +3,8 @@ export type VisitorFormValues = {
   id_ref?: string;
   customer_phone_number?: string;
   customer_organization?: string;
+  /** Other Visits only: Service Provider, Mechanic... (Other Visit Type). */
+  custom_other_visit_type?: string;
   custom_mode_of_transport: string;
   custom_vehicles_number_plate?: string;
   custom_vehicles_colour?: string;
@@ -17,6 +19,7 @@ export const emptyVisitorForm: VisitorFormValues = {
   id_ref: '',
   customer_phone_number: '',
   customer_organization: '',
+  custom_other_visit_type: '',
   custom_mode_of_transport: 'On Foot',
   custom_vehicles_number_plate: '',
   custom_vehicles_colour: '',

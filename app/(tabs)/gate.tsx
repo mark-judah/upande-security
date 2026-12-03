@@ -30,6 +30,8 @@ import {
   type VisitorFormValues,
 } from '@/components/gate/visitorFormValues';
 import { fetchVisitorHistory } from '@/lib/api/visitors';
+import { OTHER_VISIT, VISITOR } from '@/constants/visitorTypes';
+import { useQuery } from '@tanstack/react-query';
 import { useVisitorSearch } from '@/lib/hooks/useVisitorSearch';
 import { useContractorSearch } from '@/lib/hooks/useContractorSearch';
 import { useAppointmentWorkflowState } from '@/lib/hooks/useAppointmentWorkflowState';
@@ -54,7 +56,7 @@ import { VisitorBadgeScanPanel } from '@/components/gate/VisitorBadgeScanPanel';
 import { ContractorBadgeIssuer } from '@/components/gate/ContractorBadgeIssuer';
 import { useGateStore } from '@/lib/stores/gateStore';
 import { toFrappeDateTime, fmtDateTime } from '@/lib/utils/date';
-import { CheckInType } from '@/constants/checkInTypes';
+import { CHECK_IN_TYPE_LABELS, CheckInType } from '@/constants/checkInTypes';
 import { VISITOR_BADGE_ENABLED } from '@/constants/featureFlags';
 import type {
   VisitorAppointmentSearchResult,
@@ -77,6 +79,17 @@ function generateIdempotencyKey(): string {
 export default function GateTab() {
   const userEmail = useAuthStore((s) => s.user?.email ?? '');
   const [selectedType, setSelectedType] = useState<CheckInType>(CheckInType.Visitor);
+  // Other Visits (service providers, mechanics...) run the visitor flow -
+  // search, walk-in, host approval, check-in - plus a kind of visit.
+  const isOtherVisit = selectedType === CheckInType.Other;
+  const isVisitorFlow = selectedType === CheckInType.Visitor || isOtherVisit;
+  const otherVisitTypesQuery = useQuery({
+    queryKey: ['other-visit-types'],
+    queryFn: () => api.listOtherVisitTypes(),
+    enabled: isOtherVisit,
+    staleTime: 10 * 60 * 1000,
+  });
+  const otherVisitTypes = (otherVisitTypesQuery.data ?? []).map((t) => t.name);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [visitorResult, setVisitorResult] =
@@ -275,7 +288,7 @@ export default function GateTab() {
     resetBelongings();
 
     try {
-      if (selectedType === CheckInType.Visitor) {
+      if (isVisitorFlow) {
         const result = await visitorSearch.mutateAsync(q);
         setVisitorResult(result);
         setShowVisitorResult(true);
@@ -356,6 +369,7 @@ export default function GateTab() {
         id_ref: history.id_no ?? '',
         customer_phone_number: history.phone_number ?? '',
         customer_organization: history.organization ?? '',
+        custom_other_visit_type: history.other_visit_type ?? '',
         custom_mode_of_transport: history.transport_mode ?? 'On Foot',
         custom_vehicles_number_plate: history.vehicle_reg_no ?? '',
         custom_vehicles_colour: history.vehicle_color ?? '',
@@ -434,6 +448,10 @@ export default function GateTab() {
       feedback.warning('Please select a host');
       return;
     }
+    if (isOtherVisit && !values.custom_other_visit_type) {
+      feedback.warning('Pick the kind of visit');
+      return;
+    }
     const phone = values.customer_phone_number.trim();
     // Lazily generated here too, in case this ever gets called without
     // having gone through onRegisterAsWalkIn first — never send the
@@ -454,6 +472,8 @@ export default function GateTab() {
         plate: values.custom_vehicles_number_plate,
         colour: values.custom_vehicles_colour,
         organization: values.customer_organization,
+        visitor_type: isOtherVisit ? OTHER_VISIT : VISITOR,
+        other_visit_type: isOtherVisit ? values.custom_other_visit_type : undefined,
         passengers: showPassengerNames
           ? toPassengerPayload(passengerDrafts).length
           : values.custom_number_of_passengers,
@@ -609,15 +629,15 @@ export default function GateTab() {
             <ContractorBadgeScanPanel />
           ) : null}
 
-          {selectedType === CheckInType.Visitor && !selectedAppointment && !isWalkIn && !showVisitorResult ? (
+          {isVisitorFlow && !selectedAppointment && !isWalkIn && !showVisitorResult ? (
             <VisitorBadgeScanPanel />
           ) : null}
 
-          {selectedType === CheckInType.Visitor ||
+          {isVisitorFlow ||
           selectedType === CheckInType.Contractor ? (
             <SearchBar
               value={searchQuery}
-              placeholder={`Search ${selectedType.toUpperCase()} (ID/Name)`}
+              placeholder={`Search ${CHECK_IN_TYPE_LABELS[selectedType]} (ID/Name)`}
               onChangeText={setSearchQuery}
               // Explicit no-arg call - onManualSearch now takes an optional
               // override param for the scan-to-search path below, and
@@ -628,7 +648,7 @@ export default function GateTab() {
             />
           ) : null}
 
-          {selectedType === CheckInType.Visitor ? (
+          {isVisitorFlow ? (
             <TouchableOpacity
               onPress={() => {
                 setScanIdContext('search');
@@ -653,7 +673,7 @@ export default function GateTab() {
             </TouchableOpacity>
           ) : null}
 
-          {selectedType === CheckInType.Visitor && showVisitorResult && visitorResult ? (
+          {isVisitorFlow && showVisitorResult && visitorResult ? (
             visitorResult.has_appointment ? (
               <FoundResultCard
                 result={visitorResult}
@@ -773,6 +793,7 @@ export default function GateTab() {
                 }}
                 lockedFields={lockedFields}
                 hidePassengerCount={passengerNamesEnabled}
+                otherVisitTypes={isOtherVisit ? otherVisitTypes : undefined}
               />
               <PassengersItemsSection
                 visitorName={watchCustomerName ?? ''}
@@ -793,7 +814,7 @@ export default function GateTab() {
             </WalkInSection>
           ) : null}
 
-          {selectedType === CheckInType.Visitor && selectedAppointment && !isWalkIn ? (() => {
+          {isVisitorFlow && selectedAppointment && !isWalkIn ? (() => {
             const wf = workflowQuery.data;
             const visitorState: WorkflowState | null = wf
               ? wf.custom_check_out_time

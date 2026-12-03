@@ -54,7 +54,7 @@ export type CreateAppointmentInput = {
   customer_phone_number?: string;
   customer_email?: string;
   custom_meet_with?: string;
-  custom_visitor_type?: 'Visitor' | 'Staff' | 'Contractor' | 'Customer';
+  custom_visitor_type?: 'Visitor' | 'Staff' | 'Contractor' | 'Customer' | 'Other Visit';
   scheduled_time?: string;
   customer_details?: string;
   custom_mode_of_transport?: string;
@@ -77,5 +77,6 @@ export async function createWalkInAppointment(input: CreateAppointmentInput) {
     passengers: input.custom_number_of_passengers,
     scheduled_time: input.scheduled_time,
     organization: input.organization,
+    visitor_type: input.custom_visitor_type,
   });
 }

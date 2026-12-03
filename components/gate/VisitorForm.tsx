@@ -6,6 +6,7 @@ import { FormSelect } from '@/components/forms/FormSelect';
 import { HostSearchField } from '@/components/forms/HostSearchField';
 import { formatKenyanPlate } from '@/lib/utils/plate';
 import { TRANSPORT_MODES } from '@/constants/transportModes';
+import { otherVisitIcon } from '@/constants/visitorTypes';
 import { COLORS, spacing, borderRadius, fontFamily, fontSize } from '@/src/core/theme';
 import type { VisitorFormValues } from './visitorFormValues';
 
@@ -30,6 +31,9 @@ type Props = {
   // True when passenger names are recorded (feature_passenger_names) - the
   // count then comes from the names, so the free-typed count is hidden.
   hidePassengerCount?: boolean;
+  // Other Visits only: the kinds to pick from (Service Provider, Mechanic...,
+  // the site's Other Visit Type list). Counted by kind in the security report.
+  otherVisitTypes?: string[];
 };
 
 export function VisitorForm({
@@ -42,6 +46,7 @@ export function VisitorForm({
   onScanId,
   lockedFields,
   hidePassengerCount,
+  otherVisitTypes,
 }: Props) {
   // Only Vehicle keeps the full plate + colour + passengers group - a
   // Motorcycle has no colour/passengers worth capturing, just the plate,
@@ -137,6 +142,24 @@ export function VisitorForm({
           />
         </View>
       </View>
+
+      {otherVisitTypes ? (
+        <Controller
+          control={control}
+          name="custom_other_visit_type"
+          render={({ field: { onChange, value } }) => (
+            <FormSelect
+              label="Kind of Visit"
+              title="Kind of visit"
+              value={value ?? ''}
+              options={otherVisitTypes}
+              onChange={onChange}
+              iconFor={otherVisitIcon}
+              error={errors.custom_other_visit_type?.message}
+            />
+          )}
+        />
+      ) : null}
 
       <Controller
         control={control}

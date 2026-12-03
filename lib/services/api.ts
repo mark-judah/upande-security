@@ -67,6 +67,14 @@ export type SecurityFeatureFlags = {
   feature_asset_scanning: boolean;
   feature_checkpoint_scanning: boolean;
   feature_pipeline_trace: boolean;
+  /** Off by default. Staff sign-in shows Permanent/Casual and asks for a
+   *  department - driven by get_employee's pick_department, not read here. */
+  feature_staff_categories?: boolean;
+  /** Off by default. Vehicle task pick, driver and mileage - driven by the
+   *  vehicle search returning `tasks`, not read here. */
+  feature_vehicle_trip_details?: boolean;
+  /** Off by default. Command Center > Correct Gate Records. */
+  feature_gate_record_corrections?: boolean;
   feature_gate_dispatch: boolean;
   feature_gate_receiving: boolean;
   feature_vehicle_stickers: boolean;
@@ -438,7 +446,7 @@ export type DailySummaryRow = {
   custom_vehicles_number_plate: string;
   custom_vehicles_colour: string;
   custom_number_of_passengers: number;
-  custom_visitor_type: 'Visitor' | 'Staff' | 'Contractor' | 'Customer';
+  custom_visitor_type: 'Visitor' | 'Staff' | 'Contractor' | 'Customer' | 'Other Visit';
   custom_contractor_ref: string;
   custom_temp_exit_time: string;
   customer_details: string;
@@ -653,6 +661,9 @@ export type VisitorHistoryResult =
       id_no?: string;
       phone_number?: string;
       organization?: string;
+      /** What they last came as (newer servers only): Visitor or Other Visit, and its kind. */
+      visitor_type?: string;
+      other_visit_type?: string;
       last_visit_date?: string;
     }
   | { found: false };
@@ -685,6 +696,11 @@ export type CreateWalkInInput = {
   colour?: string;
   organization?: string;
   passengers?: number;
+  /** 'Visitor' or 'Other Visit' - see constants/visitorTypes. Older
+   * servers ignore it (stored as Visitor). */
+  visitor_type?: string;
+  /** For an Other Visit: its kind from api.listOtherVisitTypes. */
+  other_visit_type?: string;
   scheduled_time?: string;
   /** One key per form-fill, resent unchanged on every retry of the same
    * submission — lets the server recognize "this exact attempt already
@@ -749,7 +765,9 @@ export type ApprovedAppointmentRow = {
   custom_host_received_time?: string;
   /** Set while an inside visitor has stepped out (gate temp exit). */
   custom_temp_exit_time?: string | null;
-  custom_visitor_type?: 'Visitor' | 'Staff' | 'Contractor' | 'Customer' | string;
+  custom_visitor_type?: 'Visitor' | 'Staff' | 'Contractor' | 'Customer' | 'Other Visit' | string;
+  /** Service Provider, Mechanic... for an Other Visit (newer servers). */
+  other_visit_type?: string;
   /** Checked in on an earlier day and still inside (staying overnight). */
   overnight?: boolean;
 };
@@ -1247,11 +1265,66 @@ export type VehicleTaskSearchHit = {
   source_status: string | null;
   is_authorized: boolean;
   recent_legs: VehicleTaskLeg[];
+  // Newer servers (gate_vehicle._task_choices etc.); absent on older ones.
+  /** Open tasks the guard can pick for this trip, the scanned one first. */
+  tasks?: VehicleTaskChoice[];
+  /** The trip this vehicle is out on, if any - what a return closes. */
+  open_leg?: {
+    name: string;
+    reference_doctype: string;
+    reference_name: string;
+    task_description: string | null;
+    driver: string | null;
+    driver_name: string | null;
+    exit_mileage: number | null;
+    gate_exit_time: string | null;
+    from_farm: string | null;
+  } | null;
+  /** Last odometer reading at a gate, km. */
+  last_mileage?: number | null;
+  driver?: string | null;
+  driver_name?: string | null;
+};
+export type VehicleTaskChoice = {
+  reference_doctype: string;
+  reference_name: string;
+  task_description: string | null;
+  source_status: string | null;
+  is_authorized: boolean;
+  driver: string | null;
+  driver_name: string | null;
 };
 export type VehicleTaskSearchMiss = { found: false; error: string };
 export type VehicleTaskSearchResult = VehicleTaskSearchHit | VehicleTaskSearchMiss;
 
 export type VehicleMovementType = 'Exit' | 'Entry';
+
+// Gate record corrections (Command Center, feature_gate_record_corrections):
+// a Security Head fixes what a guard typed, within the correction window.
+export type GateCorrectionFieldType = 'text' | 'longtext' | 'int' | 'number' | 'select' | 'employee' | 'department';
+export type GateCorrectionField = {
+  fieldname: string;
+  label: string;
+  type: GateCorrectionFieldType;
+  options: string[] | null;
+  value: string | number | null;
+  /** Employee or department name for a link value. */
+  display: string | null;
+};
+export type GateCorrectionKind = 'visit' | 'contractor' | 'staff' | 'attendance' | 'vehicle';
+export type GateCorrectionRecord = {
+  kind: GateCorrectionKind;
+  kind_label: string;
+  name: string;
+  title: string;
+  subtitle: string;
+  farm: string | null;
+  keyed_at: string;
+  editable_until: string;
+  recorded_by: string | null;
+  fields: GateCorrectionField[];
+};
+export type GateCorrectionList = { window_minutes: number; now: string; records: GateCorrectionRecord[] };
 
 export type VerifyVehicleTaskInput = {
   reference: string;
@@ -1260,6 +1333,14 @@ export type VerifyVehicleTaskInput = {
   remarks?: string;
   /** Gate picked by the guard; the server defaults to the farm's main gate. */
   gate?: string;
+  /** Leaving: the task picked from VehicleTaskSearchHit.tasks. */
+  task_doctype?: string;
+  task_name?: string;
+  /** The driver: an Employee, or just a name for someone not on staff. */
+  driver?: string;
+  driver_name?: string;
+  /** Odometer, km - mileage out on Exit, mileage in on Entry. */
+  mileage?: number;
 };
 
 export type VerifyVehicleTaskResult = {
@@ -1274,6 +1355,13 @@ export type VerifyVehicleTaskResult = {
   /** Entry with no Exit on file anywhere — recorded as its own leg rather
    *  than dropped, since an unlogged departure is itself worth knowing. */
   unmatched_entry: boolean;
+  driver_name?: string | null;
+  task_description?: string | null;
+  exit_mileage?: number | null;
+  entry_mileage?: number | null;
+  distance_km?: number | null;
+  /** Mileage out below the vehicle's last reading - recorded, but flagged. */
+  mileage_warning?: string | null;
 };
 
 export type ConfirmReceivingDepartureResult = {
@@ -1819,13 +1907,26 @@ export const api = {
     call<GuardLocation>('upande_security.api.gate_movement.return_to_roster'),
 
   // Staff attendance
-  createStaffAttendance: (employee: string, vehiclePlate?: string, entryGate?: string, sticker?: string) =>
+  createStaffAttendance: (employee: string, vehiclePlate?: string, entryGate?: string, sticker?: string, department?: string) =>
     call<StaffAttendanceResult>('create_staff_attendance', {
       employee,
       sticker,
       vehicle_plate: vehiclePlate,
       entry_gate: entryGate,
+      // Casuals, and permanent staff with no HR department: the one the
+      // guard picked. Older servers ignore it.
+      department,
     }),
+  // Gate records a Security Head may still correct, and saving a correction.
+  listGateCorrections: () => call<GateCorrectionList>('upande_security.api.gate_corrections.list_correctable'),
+  saveGateCorrection: (kind: GateCorrectionKind, name: string, values: Record<string, string | number | null>) =>
+    call<{ changed: string[] }>('upande_security.api.gate_corrections.save_correction', { kind, name, values }),
+  // Kinds of Other Visit this site offers (Desk > Other Visit Type).
+  listOtherVisitTypes: () =>
+    call<{ name: string; description?: string }[]>('upande_security.utils.visitor_types.list_other_visit_types'),
+  // Departments a guard can pick for a casual's sign-in (the guard's company).
+  listDepartments: () =>
+    call<{ name: string; label: string }[]>('upande_security.utils.staff_category.list_departments'),
   submitStaffAttendance: (name: string) =>
     call<StaffAttendanceResult>('submit_staff_attendance', { name }),
   checkOutStaffAttendance: (attendance_name: string, exit_gate?: string, sticker?: string) =>

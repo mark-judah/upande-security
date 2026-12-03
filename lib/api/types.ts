@@ -49,7 +49,7 @@ export type Appointment = {
   custom_visitor_badge_farm?: string;
   custom_host_received_time?: string;
   custom_number_of_passengers?: number;
-  custom_visitor_type?: 'Visitor' | 'Staff' | 'Contractor' | 'Customer';
+  custom_visitor_type?: 'Visitor' | 'Staff' | 'Contractor' | 'Customer' | 'Other Visit';
   custom_contractor_ref?: string;
   custom_temp_exit_time?: string;
 };
@@ -66,6 +66,9 @@ export type VisitorHistoryResult = {
   transport_mode?: TransportMode;
   vehicle_reg_no?: string;
   vehicle_color?: string;
+  /** What they last came as (newer servers only): Visitor or Other Visit, and its kind. */
+  visitor_type?: string;
+  other_visit_type?: string;
   last_visit_date?: string;
   // See VisitorAppointmentSearchResult.matched_by. get_visitor_history only
   // ever queries by custom_id_number, so this is always 'id' when set by
@@ -98,6 +101,15 @@ export type Employee = {
   custom_farm?: string;
   custom_location?: string;
   custom_employee_category?: string;
+  // Gate sign-in rules (newer servers; utils/staff_category.gate_rule).
+  /** Permanent or Casual, from the HR Employment Type. */
+  staff_category?: 'Permanent' | 'Casual';
+  hr_department?: string;
+  hr_department_label?: string;
+  /** True for casuals, and for permanent staff HR has no department for. */
+  pick_department?: boolean;
+  suggested_department?: string;
+  suggested_department_label?: string;
 };
 
 export type AttendanceStatus =

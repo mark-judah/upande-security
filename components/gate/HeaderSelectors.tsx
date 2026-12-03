@@ -27,6 +27,7 @@ const TILES: TileMeta[] = [
   { type: CheckInType.Vehicle,        label: 'Vehicle',    hint: 'Company vehicle leaving or returning', icon: 'car-outline' },
   { type: CheckInType.Staff,          label: 'Staff',      hint: 'Employees clocking in for the day', icon: 'id-card-outline' },
   { type: CheckInType.Visitor,        label: 'Visitor',    hint: 'Walk-in or scheduled appointment', icon: 'person-outline' },
+  { type: CheckInType.Other,          label: 'Other Visit', hint: 'Service providers, mechanics and others', icon: 'briefcase-outline' },
 ];
 
 export function HeaderSelectors({ selected, onSelect, hiddenTypes }: Props) {

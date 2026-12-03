@@ -7,8 +7,15 @@ export async function createStaffAttendance(input: {
   vehiclePlate?: string;
   entryGate?: string;
   sticker?: string;
+  department?: string;
 }): Promise<Attendance> {
-  const result = await api.createStaffAttendance(input.employee.name, input.vehiclePlate, input.entryGate, input.sticker);
+  const result = await api.createStaffAttendance(
+    input.employee.name,
+    input.vehiclePlate,
+    input.entryGate,
+    input.sticker,
+    input.department,
+  );
   return result as unknown as Attendance;
 }
 

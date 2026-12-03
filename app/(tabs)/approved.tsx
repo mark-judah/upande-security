@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Alert, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { otherVisitIcon } from '@/constants/visitorTypes';
 import { Screen } from '@/src/core/ui/Screen';
 import { useApprovedAppointments } from '@/lib/hooks/useApprovedAppointments';
 import { useCheckIn } from '@/lib/hooks/useCheckIn';
@@ -108,6 +109,12 @@ function ApprovedCard({
             <View style={s.detailRow}>
               <Ionicons name="call-outline" size={13} color={COLORS.textMuted} />
               <Text style={s.detailText}>{item.phone}</Text>
+            </View>
+          ) : null}
+          {item.other_visit_type ? (
+            <View style={s.detailRow}>
+              <Ionicons name={otherVisitIcon(item.other_visit_type)} size={13} color={COLORS.textMuted} />
+              <Text style={s.detailText}>{item.other_visit_type}</Text>
             </View>
           ) : null}
           {item.purpose ? (

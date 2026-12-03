@@ -4,11 +4,24 @@ import { Ionicons } from '@expo/vector-icons';
 import type {
   GateVerificationStatus,
   VehicleMovementType,
+  VehicleTaskChoice,
   VehicleTaskLeg,
   VehicleTaskSearchHit,
 } from '@/lib/services/api';
+import { FormSelect } from '@/components/forms/FormSelect';
+import { HostSearchField } from '@/components/forms/HostSearchField';
+import { useFeedback } from '@/lib/hooks/useFeedback';
 import { fmtDateTime } from '@/lib/utils/date';
 import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/theme';
+
+/** The trip details sent with the decision (servers that predate them ignore them). */
+export type VehicleTrip = {
+  task_doctype?: string;
+  task_name?: string;
+  driver?: string;
+  driver_name?: string;
+  mileage?: number;
+};
 
 type Props = {
   result: VehicleTaskSearchHit;
@@ -16,6 +29,7 @@ type Props = {
     movement: VehicleMovementType,
     status: GateVerificationStatus,
     remarks: string,
+    trip: VehicleTrip,
   ) => void;
   busy?: boolean;
   onReset: () => void;
@@ -24,6 +38,29 @@ type Props = {
 /** A leg still waiting on its entry scan — what an Entry here would close. */
 function openLeg(legs: VehicleTaskLeg[]): VehicleTaskLeg | undefined {
   return legs.find((l) => l.gate_exit_time && !l.gate_entry_time);
+}
+
+const taskKey = (t: { reference_doctype: string; reference_name: string }) =>
+  t.reference_doctype + '::' + t.reference_name;
+const taskLabel = (t: VehicleTaskChoice) =>
+  (t.task_description ? t.task_description + ' · ' : '') + t.reference_name;
+
+function SmallLabel({ children }: { children: string }) {
+  return (
+    <Text
+      style={{
+        marginTop: spacing.md,
+        marginBottom: 6,
+        color: COLORS.textMuted,
+        fontSize: fontSize.xs,
+        fontFamily: fontFamily.semiBold,
+        textTransform: 'uppercase',
+        letterSpacing: 0.4,
+      }}
+    >
+      {children}
+    </Text>
+  );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
@@ -61,6 +98,67 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
   // Out on a leg already -> the next scan is almost always the return.
   const [movement, setMovement] = useState<VehicleMovementType>(open ? 'Entry' : 'Exit');
   const [remarks, setRemarks] = useState('');
+  const feedback = useFeedback();
+
+  // The trip: which task it leaves on, who drives, the odometer. Only newer
+  // servers send `tasks` / `open_leg`; without them the card works as before.
+  const tracksTrips = Array.isArray(result.tasks);
+  const tasks = result.tasks ?? [];
+  const [taskPick, setTaskPick] = useState(tasks[0] ? taskKey(tasks[0]) : '');
+  const pickedTask = tasks.find((t) => taskKey(t) === taskPick);
+  const openTrip = result.open_leg ?? null;
+  const startDriver =
+    movement === 'Entry' && openTrip
+      ? { id: openTrip.driver, name: openTrip.driver_name }
+      : { id: pickedTask?.driver ?? result.driver ?? null, name: pickedTask?.driver_name ?? result.driver_name ?? null };
+  const [driverMode, setDriverMode] = useState<'staff' | 'other'>(startDriver.id || !startDriver.name ? 'staff' : 'other');
+  const [driverId, setDriverId] = useState<string | null>(startDriver.id ?? null);
+  const [driverName, setDriverName] = useState<string>(startDriver.name ?? '');
+  const [mileage, setMileage] = useState('');
+
+  function pickTask(key: string) {
+    setTaskPick(key);
+    const t = tasks.find((x) => taskKey(x) === key);
+    // A task that names its driver fills the driver in, unless one is set.
+    if (t && (t.driver || t.driver_name) && !driverId && !driverName.trim()) {
+      setDriverMode(t.driver ? 'staff' : 'other');
+      setDriverId(t.driver);
+      setDriverName(t.driver_name ?? '');
+    }
+  }
+
+  function decide(status: GateVerificationStatus) {
+    const trip: VehicleTrip = {};
+    if (tracksTrips) {
+      const km = mileage.trim() ? Number(mileage.trim().replace(/,/g, '')) : undefined;
+      if (km !== undefined && (!Number.isFinite(km) || km < 0)) {
+        feedback.warning('Mileage must be a number of km');
+        return;
+      }
+      if (status === 'Verified') {
+        if (km === undefined) {
+          feedback.warning(movement === 'Exit' ? 'Enter the mileage as it leaves' : 'Enter the mileage as it comes back');
+          return;
+        }
+        if (!(driverMode === 'staff' ? driverId : driverName.trim())) {
+          feedback.warning("Enter the driver's name");
+          return;
+        }
+        if (movement === 'Entry' && openTrip?.exit_mileage && km < openTrip.exit_mileage) {
+          feedback.warning(`Mileage in is below the ${openTrip.exit_mileage} km it left with`);
+          return;
+        }
+      }
+      trip.mileage = km;
+      if (driverMode === 'staff' && driverId) trip.driver = driverId;
+      else if (driverMode === 'other' && driverName.trim()) trip.driver_name = driverName.trim();
+      if (movement === 'Exit' && pickedTask) {
+        trip.task_doctype = pickedTask.reference_doctype;
+        trip.task_name = pickedTask.reference_name;
+      }
+    }
+    onDecide(movement, status, remarks, trip);
+  }
 
   return (
     <View
@@ -193,6 +291,116 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
         })}
       </View>
 
+      {tracksTrips ? (
+        <View>
+          {movement === 'Exit' ? (
+            tasks.length ? (
+              <View style={{ marginTop: spacing.md }}>
+                <FormSelect
+                  label="Task"
+                  title="Task it is leaving on"
+                  value={pickedTask ? taskLabel(pickedTask) : ''}
+                  options={tasks.map(taskLabel)}
+                  onChange={(label) => {
+                    const t = tasks.find((x) => taskLabel(x) === label);
+                    if (t) pickTask(taskKey(t));
+                  }}
+                  iconFor={() => 'clipboard-outline'}
+                />
+              </View>
+            ) : (
+              <Row label="Task" value="No open task for this vehicle" />
+            )
+          ) : openTrip ? (
+            <Row label="Left on" value={openTrip.task_description || openTrip.reference_name} />
+          ) : null}
+
+          <SmallLabel>Driver</SmallLabel>
+          <View style={{ flexDirection: 'row', gap: 6, marginBottom: spacing.sm }}>
+            {(
+              [
+                ['staff', 'Staff member'],
+                ['other', 'Not on staff'],
+              ] as ['staff' | 'other', string][]
+            ).map(([m, label]) => (
+              <TouchableOpacity
+                key={m}
+                onPress={() => setDriverMode(m)}
+                disabled={busy}
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: driverMode === m ? COLORS.primary : COLORS.border,
+                  backgroundColor: driverMode === m ? COLORS.primary : 'transparent',
+                  borderRadius: borderRadius.md,
+                  paddingVertical: 8,
+                  alignItems: 'center',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: fontSize.xs,
+                    fontFamily: fontFamily.semiBold,
+                    color: driverMode === m ? COLORS.textOnPrimary : COLORS.text,
+                  }}
+                >
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {driverMode === 'staff' ? (
+            <HostSearchField
+              label="Driver *"
+              selectedHostId={driverId}
+              selectedHostName={driverId ? driverName : null}
+              onSelect={(id, name) => {
+                setDriverId(id);
+                setDriverName(name);
+              }}
+              onClear={() => {
+                setDriverId(null);
+                setDriverName('');
+              }}
+            />
+          ) : (
+            <TextInput
+              value={driverName}
+              onChangeText={(v) => {
+                setDriverId(null);
+                setDriverName(v);
+              }}
+              placeholder="Driver's full name"
+              placeholderTextColor={COLORS.textMuted}
+              editable={!busy}
+              autoCapitalize="words"
+              style={inputStyle}
+            />
+          )}
+
+          <SmallLabel>{movement === 'Exit' ? 'Mileage out (km)' : 'Mileage in (km)'}</SmallLabel>
+          <TextInput
+            value={mileage}
+            onChangeText={setMileage}
+            placeholder="Odometer reading"
+            placeholderTextColor={COLORS.textMuted}
+            editable={!busy}
+            keyboardType="decimal-pad"
+            style={inputStyle}
+          />
+          {movement === 'Entry' && openTrip?.exit_mileage ? (
+            <Text style={hintStyle}>
+              Left with {openTrip.exit_mileage} km
+              {mileage.trim() && Number(mileage) >= openTrip.exit_mileage
+                ? ` · ${(Number(mileage) - openTrip.exit_mileage).toFixed(1)} km driven`
+                : ''}
+            </Text>
+          ) : result.last_mileage ? (
+            <Text style={hintStyle}>Last reading at a gate: {result.last_mileage} km</Text>
+          ) : null}
+        </View>
+      ) : null}
+
       <TextInput
         value={remarks}
         onChangeText={setRemarks}
@@ -216,7 +424,7 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
 
       <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md }}>
         <TouchableOpacity
-          onPress={() => onDecide(movement, 'Rejected', remarks)}
+          onPress={() => decide('Rejected')}
           disabled={busy}
           activeOpacity={0.8}
           accessibilityRole="button"
@@ -234,7 +442,7 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
           <Text style={{ color: COLORS.danger, fontFamily: fontFamily.semiBold }}>Reject</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={() => onDecide(movement, 'Verified', remarks)}
+          onPress={() => decide('Verified')}
           disabled={busy}
           activeOpacity={0.8}
           accessibilityRole="button"
@@ -311,3 +519,22 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
     </View>
   );
 }
+
+const inputStyle = {
+  borderWidth: 1,
+  borderColor: COLORS.border,
+  borderRadius: borderRadius.md,
+  paddingHorizontal: spacing.md,
+  paddingVertical: 10,
+  minHeight: 44,
+  fontSize: fontSize.sm,
+  color: COLORS.text,
+  backgroundColor: COLORS.surface,
+} as const;
+
+const hintStyle = {
+  marginTop: 4,
+  color: COLORS.textMuted,
+  fontSize: fontSize.xs,
+  fontFamily: fontFamily.regular,
+} as const;

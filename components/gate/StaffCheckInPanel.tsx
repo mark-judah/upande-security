@@ -10,6 +10,7 @@ import { useStaffTempExit } from '@/lib/hooks/useStaffTempExit';
 import { useStaffStickerScan } from '@/lib/hooks/useStaffStickerScan';
 import { useFeatureFlag } from '@/lib/hooks/useSessionInfo';
 import { GatePicker } from '@/components/gate/GatePicker';
+import { FormSelect } from '@/components/forms/FormSelect';
 import { PassengersItemsSection, toItemPayload, type ItemDraft } from '@/components/gate/PassengersItemsSection';
 import { useItemsExitCheck } from '@/components/gate/CheckOutItemsSheet';
 import { EntryItemsSheet } from '@/components/gate/EntryItemsSheet';
@@ -57,6 +58,9 @@ export function StaffCheckInPanel() {
   const [driverMode, setDriverMode] = useState<DriverMode>('owner');
   const [otherDriver, setOtherDriver] = useState({ name: '', id: '', phone: '' });
   const [recordingDriver, setRecordingDriver] = useState(false);
+  // The department this sign-in goes under, when the guard picks it: casuals
+  // (where they work today) and permanent staff HR has no department for.
+  const [gateDepartment, setGateDepartment] = useState('');
   // A colleague is driving the scanned vehicle: the next badge scan or
   // search picks the driver, and the vehicle stays attached.
   const awaitingDriver = stickerVehicleInfo != null && driverMode === 'staff';
@@ -149,6 +153,19 @@ export function StaffCheckInPanel() {
     enabled: Boolean(employeeId),
     retry: false,
   });
+  const picksDepartment = Boolean(employeeQuery.data?.pick_department);
+  const departmentsQuery = useQuery({
+    queryKey: ['gate-departments'],
+    queryFn: () => api.listDepartments(),
+    enabled: picksDepartment,
+    staleTime: 10 * 60 * 1000,
+  });
+  const departments = departmentsQuery.data ?? [];
+  // Each newly picked employee starts from the server's suggestion (a
+  // casual's last department at the gate, else HR's).
+  useEffect(() => {
+    setGateDepartment(employeeQuery.data?.suggested_department ?? '');
+  }, [employeeQuery.data?.name, employeeQuery.data?.suggested_department]);
 
   const attendance = useStaffAttendance();
   const checkOut = useStaffCheckOut(employeeId ?? undefined);
@@ -211,6 +228,7 @@ export function StaffCheckInPanel() {
     setItemDrafts([]);
     setDriverMode('owner');
     setOtherDriver({ name: '', id: '', phone: '' });
+    setGateDepartment('');
   }
 
   function selectMatch(match: StaffSearchMatch) {
@@ -277,6 +295,14 @@ export function StaffCheckInPanel() {
 
   async function onCheckIn() {
     if (!employeeQuery.data) return;
+    if (picksDepartment && !gateDepartment && departments.length) {
+      feedback.warning(
+        employeeQuery.data.staff_category === 'Casual'
+          ? 'Pick the department they are working in today'
+          : 'Pick their department - HR has none on record',
+      );
+      return;
+    }
     try {
       // Stay on this employee after check-in (don't reset) — the
       // today-attendance query below gets invalidated by the mutation and
@@ -287,6 +313,7 @@ export function StaffCheckInPanel() {
         vehiclePlate: stickerVehicleInfo?.plateNumber,
         entryGate: entryGate ?? undefined,
         sticker: stickerVehicleInfo?.sticker,
+        department: picksDepartment ? gateDepartment || undefined : undefined,
       });
       const items = toItemPayload(itemDrafts);
       if (itemsEnabled && items.length) {
@@ -629,9 +656,25 @@ export function StaffCheckInPanel() {
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <Ionicons name="card-outline" size={22} color={COLORS.text} />
           <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={{ fontSize: fontSize.md, fontFamily: fontFamily.semiBold, color: COLORS.text }}>
-              {emp.employee_name}
-            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+              <Text style={{ fontSize: fontSize.md, fontFamily: fontFamily.semiBold, color: COLORS.text }}>
+                {emp.employee_name}
+              </Text>
+              {emp.staff_category ? (
+                <View
+                  style={{
+                    borderRadius: borderRadius.full,
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    backgroundColor: emp.staff_category === 'Casual' ? COLORS.warn : COLORS.primary,
+                  }}
+                >
+                  <Text style={{ fontSize: fontSize.xs, fontFamily: fontFamily.semiBold, color: COLORS.textOnPrimary }}>
+                    {emp.staff_category}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={{ color: COLORS.textSecondary, fontSize: fontSize.sm, fontFamily: fontFamily.regular }}>
               ID: {emp.name}
             </Text>
@@ -642,7 +685,8 @@ export function StaffCheckInPanel() {
             ) : null}
             {emp.department ? (
               <Text style={{ color: COLORS.textSecondary, fontSize: fontSize.xs, fontFamily: fontFamily.regular }}>
-                {emp.department}
+                {emp.hr_department_label || emp.department}
+                {emp.staff_category === 'Casual' ? ' (HR)' : ''}
               </Text>
             ) : null}
             {emp.custom_location || emp.custom_farm ? (
@@ -862,6 +906,25 @@ export function StaffCheckInPanel() {
         </>
       ) : (
         <>
+        {picksDepartment ? (
+          <View style={{ marginTop: 12 }}>
+            {departmentsQuery.isLoading ? (
+              <ActivityIndicator color={COLORS.primary} />
+            ) : departments.length ? (
+              <FormSelect
+                label={emp.staff_category === 'Casual' ? 'Department today' : 'Department (none in HR)'}
+                title="Department"
+                value={
+                  departments.find((d) => d.name === gateDepartment)?.label ??
+                  (gateDepartment ? emp.suggested_department_label ?? gateDepartment : '')
+                }
+                options={departments.map((d) => d.label)}
+                onChange={(label) => setGateDepartment(departments.find((d) => d.label === label)?.name ?? '')}
+                iconFor={() => 'business-outline'}
+              />
+            ) : null}
+          </View>
+        ) : null}
         <GatePicker farm={ownFarm} value={entryGate} onChange={setEntryGate} label="Entry Gate" />
         <PassengersItemsSection
           visitorName={emp.employee_name}

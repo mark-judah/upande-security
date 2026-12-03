@@ -10,6 +10,8 @@ type Props = {
   onSelect: (id: string, name: string) => void;
   onClear: () => void;
   error?: string;
+  /** Field label; the host picker's by default. */
+  label?: string;
 };
 
 export function HostSearchField({
@@ -18,6 +20,7 @@ export function HostSearchField({
   onSelect,
   onClear,
   error,
+  label = 'Person to Visit *',
 }: Props) {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -43,7 +46,7 @@ export function HostSearchField({
           letterSpacing: 0.4,
         }}
       >
-        Person to Visit *
+        {label}
       </Text>
 
       <View

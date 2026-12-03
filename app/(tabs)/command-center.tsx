@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
+import { useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 // Sub-screens are top-level Stack routes (app/command-center-*.tsx),
@@ -11,7 +12,12 @@ import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/
 // convention rather than introducing app/(tabs)/command-center/*.tsx.
 const ENTRIES: {
   key: string;
-  route: '/command-center-shifts' | '/command-center-performance' | '/command-center-patrol-map' | '/command-center-settings';
+  route:
+    | '/command-center-shifts'
+    | '/command-center-performance'
+    | '/command-center-patrol-map'
+    | '/command-center-settings'
+    | '/command-center-corrections';
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   hint: string;
@@ -38,6 +44,13 @@ const ENTRIES: {
     hint: "Every guard's patrol track for the period; tap a guard to zoom",
   },
   {
+    key: 'corrections',
+    route: '/command-center-corrections',
+    icon: 'create-outline',
+    title: 'Correct Gate Records',
+    hint: 'Fix what guards typed at the gate, within the correction window',
+  },
+  {
     key: 'settings',
     route: '/command-center-settings',
     icon: 'settings-outline',
@@ -49,7 +62,9 @@ const ENTRIES: {
 // Incidents are reviewed on the Incidents screen itself (a Security Head
 // taps a card); vehicle stickers and supplier badges are handled in Desk.
 export default function CommandCenterScreen() {
-  const entries = ENTRIES;
+  // Correct Gate Records only where the site has switched it on.
+  const correctionsEnabled = useFeatureFlagOn('feature_gate_record_corrections');
+  const entries = ENTRIES.filter((e) => e.key !== 'corrections' || correctionsEnabled);
   return (
     <Screen title="Command Center">
       <Text style={s.intro}>
