@@ -44,6 +44,7 @@ export function useSetCheckpointPosition() {
       api.setCheckpointPosition(input.code, input.readings, input.mocked),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['checkpoints-for-setup'] });
+      qc.invalidateQueries({ queryKey: ['pipeline-points'] });
       feedback.success(`${result.checkpoint_name} position saved (±${result.accuracy_m} m)`);
     },
     onError: (err: Error) => feedback.error(err.message || 'Could not save the position'),

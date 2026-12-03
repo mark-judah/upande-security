@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Card } from '@/src/core/ui/Card';
 import { useAuthStore } from '@/src/core/auth/store';
-import { useSessionInfo } from '@/lib/hooks/useSessionInfo';
+import { useCanTracePipeline, useSessionInfo } from '@/lib/hooks/useSessionInfo';
 import { useDailySummary } from '@/lib/hooks/useDailySummary';
 import { useIncidents } from '@/lib/hooks/useIncidents';
 import { useMyShift } from '@/lib/hooks/useMyShift';
@@ -74,6 +74,7 @@ function Action({ label, icon, route, badge }: { label: string; icon: IconName; 
 export default function HomeScreen() {
   const email = useAuthStore((st) => st.user?.email ?? null);
   const session = useSessionInfo();
+  const canTracePipeline = useCanTracePipeline();
   const shift = useMyShift();
   const today = useMemo(() => new Date(), []);
   const summary = useDailySummary(today);
@@ -167,6 +168,17 @@ export default function HomeScreen() {
         <Action label="Patrol" icon="walk-outline" route="/patrol" />
         <Action label="Messages" icon="chatbubbles-outline" route="/messages" badge={unread} />
       </View>
+      {/* Pipeline tracers are not guards - their own entry, not under Patrol. */}
+      {canTracePipeline ? (
+        <Pressable
+          onPress={() => router.push('/pipeline-trace')}
+          style={({ pressed }) => [s.incidentRow, { marginTop: spacing.md }, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="water-outline" size={20} color={COLORS.text} />
+          <Text style={s.incidentText}>Pipeline Trace</Text>
+          <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }

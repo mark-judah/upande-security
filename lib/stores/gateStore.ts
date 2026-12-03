@@ -29,8 +29,10 @@ type GateState = {
   // two fields so the two screens can never consume each other's scan.
   pendingScannedCheckpoint: string | null;
   pendingScannedCheckpointSetup: string | null;
-  // Pipeline point QR read from Pipeline Trace.
+  // Pipeline point QR read from Pipeline Trace - to record a scan, or (Setup)
+  // to set the point's position.
   pendingScannedPipeline: string | null;
+  pendingScannedPipelineSetup: string | null;
   setSelectedType: (t: CheckInType) => void;
   setPendingScannedEmployee: (v: string | null) => void;
   setPendingScannedIdCard: (v: ParsedIdCard | null) => void;
@@ -48,6 +50,7 @@ type GateState = {
   setPendingScannedCheckpoint: (v: string | null) => void;
   setPendingScannedCheckpointSetup: (v: string | null) => void;
   setPendingScannedPipeline: (v: string | null) => void;
+  setPendingScannedPipelineSetup: (v: string | null) => void;
 };
 
 export const useGateStore = create<GateState>((set) => ({
@@ -68,6 +71,7 @@ export const useGateStore = create<GateState>((set) => ({
   pendingScannedCheckpoint: null,
   pendingScannedCheckpointSetup: null,
   pendingScannedPipeline: null,
+  pendingScannedPipelineSetup: null,
   setSelectedType: (t) => set({ selectedType: t }),
   setPendingScannedEmployee: (v) => set({ pendingScannedEmployee: v }),
   setPendingScannedIdCard: (v) => set({ pendingScannedIdCard: v }),
@@ -85,4 +89,5 @@ export const useGateStore = create<GateState>((set) => ({
   setPendingScannedCheckpoint: (v) => set({ pendingScannedCheckpoint: v }),
   setPendingScannedCheckpointSetup: (v) => set({ pendingScannedCheckpointSetup: v }),
   setPendingScannedPipeline: (v) => set({ pendingScannedPipeline: v }),
+  setPendingScannedPipelineSetup: (v) => set({ pendingScannedPipelineSetup: v }),
 }));

@@ -5,16 +5,20 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useGateStore } from '@/lib/stores/gateStore';
 import { usePipelinePoints, useScanPipelinePoint } from '@/lib/hooks/usePipeline';
+import { useSetCheckpointPosition } from '@/lib/hooks/useCheckpoints';
 import { useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
 import { useFeedback } from '@/lib/hooks/useFeedback';
 import { uploadIncidentPhoto } from '@/lib/api/incidents';
-import { bestFix, type GpsFix } from '@/lib/utils/gps';
+import { bestFix, collectReadings, type GpsFix } from '@/lib/utils/gps';
 import { fmtDateTime } from '@/lib/utils/date';
 import { Screen } from '@/src/core/ui/Screen';
 import { Button } from '@/src/core/ui/Button';
 import { Card } from '@/src/core/ui/Card';
 import { COLORS, spacing, fontFamily, fontSize, radius } from '@/src/core/theme';
 import type { PipelineCondition, PipelineLine, ScanPipelineResult } from '@/lib/services/api';
+
+/** GPS readings averaged when setting a point's position (as on Set Checkpoint Positions). */
+const SETUP_READINGS = 10;
 
 const CONDITIONS: PipelineCondition[] = ['OK', 'Leak', 'Damaged', 'Valve Issue', 'Blocked', 'Other'];
 
@@ -38,6 +42,13 @@ export default function PipelineTrace() {
   const scan = useScanPipelinePoint();
   const pending = useGateStore((s) => s.pendingScannedPipeline);
   const setPending = useGateStore((s) => s.setPendingScannedPipeline);
+  // Tracers walk the line, so they set the points' positions here too -
+  // pipeline points only (set_checkpoint_position allows Pipeline Tracer
+  // for those). Points need a position before a scan there is accepted.
+  const pendingSetup = useGateStore((s) => s.pendingScannedPipelineSetup);
+  const setPendingSetup = useGateStore((s) => s.setPendingScannedPipelineSetup);
+  const savePosition = useSetCheckpointPosition();
+  const [readings, setReadings] = useState<GpsFix[] | null>(null);
 
   const [locating, setLocating] = useState<number | null | undefined>(undefined);
   const [draft, setDraft] = useState<{ code: string; fix: GpsFix } | null>(null);
@@ -81,6 +92,41 @@ export default function PipelineTrace() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending]);
+
+  useEffect(() => {
+    if (!pendingSetup) return;
+    const code = pendingSetup;
+    setPendingSetup(null);
+    Alert.alert(
+      'Set this point\'s position?',
+      'Stand right at the QR label and keep still until the readings finish (up to 30 seconds).',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Start', onPress: () => measurePosition(code) },
+      ],
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSetup]);
+
+  const measurePosition = async (code: string) => {
+    setReadings([]);
+    try {
+      const got = await collectReadings({ count: SETUP_READINGS, onUpdate: setReadings });
+      if (!got) {
+        feedback.warning('Location permission is needed to set a position');
+        return;
+      }
+      await savePosition.mutateAsync({
+        code,
+        readings: got.readings.map(({ latitude, longitude, accuracy }) => ({ latitude, longitude, accuracy })),
+        mocked: got.mocked ? 1 : 0,
+      });
+    } catch {
+      // useSetCheckpointPosition already shows the error
+    } finally {
+      setReadings(null);
+    }
+  };
 
   const takePhoto = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -137,7 +183,12 @@ export default function PipelineTrace() {
     );
   }
 
-  const busy = locating !== undefined || uploading || scan.isPending;
+  const settingPosition = readings !== null || savePosition.isPending;
+  const busy = locating !== undefined || uploading || scan.isPending || settingPosition;
+  const bestReading = readings?.reduce<number | null>(
+    (m, r) => (r.accuracy !== null && (m === null || r.accuracy < m) ? r.accuracy : m),
+    null,
+  );
 
   return (
     <Screen
@@ -157,6 +208,27 @@ export default function PipelineTrace() {
           loading={locating !== undefined}
           disabled={busy}
         />
+      ) : null}
+      {!draft ? (
+        <Button
+          label="SET A POINT'S POSITION"
+          iconLeft="locate-outline"
+          variant="outline"
+          onPress={() => router.push('/scan?intent=pipelineSetup')}
+          loading={settingPosition}
+          disabled={busy}
+          style={s.topGap}
+        />
+      ) : null}
+
+      {readings !== null ? (
+        <Card style={StyleSheet.flatten([s.resultCard, s.center])}>
+          <ActivityIndicator color={COLORS.text} />
+          <Text style={s.muted}>
+            Reading GPS {readings.length}/{SETUP_READINGS}
+            {bestReading !== null && bestReading !== undefined ? ` (best ±${Math.round(bestReading)} m)` : ''}… keep still at the point
+          </Text>
+        </Card>
       ) : null}
 
       {locating !== undefined ? (

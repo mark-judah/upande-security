@@ -30,7 +30,7 @@ import { useNearbyGuardAlerts } from '@/lib/hooks/useNearbyGuardAlerts';
 import { useLocationPing } from '@/lib/hooks/useLocationPing';
 import { useAppVersionReporting } from '@/lib/hooks/useAppVersionReporting';
 import { useIsApprover } from '@/lib/hooks/usePendingApprovals';
-import { useFeatureFlag, useHasCommandCenterAccess } from '@/lib/hooks/useSessionInfo';
+import { useCanTracePipeline, useFeatureFlag, useHasCommandCenterAccess } from '@/lib/hooks/useSessionInfo';
 import { useDutyTracking } from '@/lib/hooks/useDutyTracking';
 import '@/lib/services/patrolTracking';
 import { MobileKitProvider } from '@upande/mobile-kit';
@@ -58,6 +58,13 @@ const APPROVALS_DRAWER_ITEM: DrawerItem = {
   label: 'Approvals',
   route: 'approvals',
   icon: 'checkmark-done-outline',
+};
+
+// Its own screen, not under Patrol: the pipeline tracers are not guards.
+const PIPELINE_DRAWER_ITEM: DrawerItem = {
+  label: 'Pipeline Trace',
+  route: 'pipeline-trace',
+  icon: 'water-outline',
 };
 
 const COMMAND_CENTER_DRAWER_ITEM: DrawerItem = {
@@ -243,9 +250,13 @@ function AppDrawerItems({
   children: ReactNode;
 }) {
   const hasCommandCenterAccess = useHasCommandCenterAccess();
+  const canTracePipeline = useCanTracePipeline();
   const approvalWorkflowEnabled = useFeatureFlag('feature_visitor_approval_workflow');
   let drawerItems =
     isApprover && approvalWorkflowEnabled ? [...DRAWER_ITEMS, APPROVALS_DRAWER_ITEM] : DRAWER_ITEMS;
+  if (canTracePipeline) {
+    drawerItems = [...drawerItems, PIPELINE_DRAWER_ITEM];
+  }
   if (hasCommandCenterAccess) {
     drawerItems = [...drawerItems, COMMAND_CENTER_DRAWER_ITEM];
   }

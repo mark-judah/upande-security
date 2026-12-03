@@ -49,3 +49,14 @@ export function useFeatureFlagOn(flag: keyof SecurityFeatureFlags): boolean {
   const { data } = useSessionInfo();
   return data?.features?.[flag] === true;
 }
+
+/** Pipeline Trace is done by the people who look after the pipes, not the
+ *  guards: the Pipeline Tracer role, plus System Manager / Security Head.
+ *  Mirrors TRACER_ROLES in upande_security/api/pipeline.py. */
+const PIPELINE_TRACER_ROLES = ['Pipeline Tracer', 'System Manager', 'Security Head'];
+
+export function useCanTracePipeline(): boolean {
+  const { data } = useSessionInfo();
+  const enabled = data?.features?.feature_pipeline_trace === true;
+  return enabled && (data?.roles ?? []).some((r) => PIPELINE_TRACER_ROLES.includes(r));
+}

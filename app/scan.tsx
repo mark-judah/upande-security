@@ -20,7 +20,8 @@ type Intent =
   | 'visitorBadge'
   | 'checkpoint'
   | 'checkpointSetup'
-  | 'pipeline';
+  | 'pipeline'
+  | 'pipelineSetup';
 
 export default function ScanModal() {
   const params = useLocalSearchParams<{ intent?: string }>();
@@ -49,7 +50,9 @@ export default function ScanModal() {
                         ? 'checkpointSetup'
                         : params.intent === 'pipeline'
                           ? 'pipeline'
-                          : null;
+                          : params.intent === 'pipelineSetup'
+                            ? 'pipelineSetup'
+                            : null;
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const handledRef = useRef(false);
@@ -65,6 +68,7 @@ export default function ScanModal() {
   const setPendingScannedCheckpoint = useGateStore((s) => s.setPendingScannedCheckpoint);
   const setPendingScannedCheckpointSetup = useGateStore((s) => s.setPendingScannedCheckpointSetup);
   const setPendingScannedPipeline = useGateStore((s) => s.setPendingScannedPipeline);
+  const setPendingScannedPipelineSetup = useGateStore((s) => s.setPendingScannedPipelineSetup);
 
   if (!permission) {
     return <View style={s.cameraBg} />;
@@ -131,6 +135,8 @@ export default function ScanModal() {
       setPendingScannedCheckpointSetup(data);
     } else if (intent === 'pipeline') {
       setPendingScannedPipeline(data);
+    } else if (intent === 'pipelineSetup') {
+      setPendingScannedPipelineSetup(data);
     } else if (__DEV__) {
       console.warn('[scan.tsx] opened with no recognized intent param, ignoring scan');
     }
@@ -171,7 +177,7 @@ export default function ScanModal() {
                             ? "Scan the visitor's badge"
                           : intent === 'checkpoint' || intent === 'checkpointSetup'
                             ? 'Scan the checkpoint QR'
-                            : intent === 'pipeline'
+                            : intent === 'pipeline' || intent === 'pipelineSetup'
                               ? 'Scan the pipeline point QR'
                               : 'Position QR code in the frame'}
         </Text>
