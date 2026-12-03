@@ -21,6 +21,10 @@ const ICONS: Record<string, TabIconPair> = {
   approved:  { outline: 'checkmark-circle-outline',  filled: 'checkmark-circle' },
   patrol:    { outline: 'walk-outline',              filled: 'walk' },
   incidents: { outline: 'warning-outline',           filled: 'warning' },
+  // Role-gated tabs: without an entry they fell back to the "?" icon below.
+  // Hourglass = visits waiting for a decision (the Pending ... Review states).
+  approvals: { outline: 'hourglass-outline',         filled: 'hourglass' },
+  'command-center': { outline: 'desktop-outline',    filled: 'desktop' },
 };
 
 export default function TabsLayout() {
