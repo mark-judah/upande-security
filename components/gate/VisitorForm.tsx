@@ -35,6 +35,8 @@ type Props = {
   // Other Visits only: the kinds to pick from (Service Provider, Mechanic...,
   // the site's Other Visit Type list). Counted by kind in the security report.
   otherVisitTypes?: string[];
+  /** Label for the organisation field - "Service provider" on Other Visits. */
+  organizationLabel?: string;
 };
 
 export function VisitorForm({
@@ -48,6 +50,7 @@ export function VisitorForm({
   lockedFields,
   hidePassengerCount,
   otherVisitTypes,
+  organizationLabel,
 }: Props) {
   // Only Vehicle keeps the full plate + colour + passengers group - a
   // Motorcycle has no colour/passengers worth capturing, just the plate,
@@ -167,7 +170,7 @@ export function VisitorForm({
         name="customer_organization"
         render={({ field: { onChange, value, onBlur } }) => (
           <FormInput
-            label="Company / Organisation"
+            label={organizationLabel ?? 'Company / Organisation'}
             value={value ?? ''}
             onChangeText={onChange}
             onBlur={onBlur}

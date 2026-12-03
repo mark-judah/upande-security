@@ -68,9 +68,11 @@ type Props = {
   // feature_carried_items - items can belong to the company or to anyone
   // on the personnel list.
   showItems?: boolean;
+  /** Contractors that skip host approval register instead of notifying. */
+  needsApproval?: boolean;
 };
 
-export function ContractorForm({ result, onNotify, busy, showItems }: Props) {
+export function ContractorForm({ result, onNotify, busy, showItems, needsApproval = true }: Props) {
   const [passengers, setPassengers] = useState('');
   const [plate, setPlate] = useState('');
   const [hostId, setHostId] = useState<string | null>(null);
@@ -465,9 +467,9 @@ export function ContractorForm({ result, onNotify, busy, showItems }: Props) {
           marginTop: spacing.md,
         }}
       >
-        <Ionicons name="notifications" size={18} color={COLORS.textOnPrimary} />
+        <Ionicons name={needsApproval ? 'notifications' : 'checkmark-circle'} size={18} color={COLORS.textOnPrimary} />
         <Text style={{ color: COLORS.textOnPrimary, fontWeight: '700', marginLeft: 6, letterSpacing: 0.5 }}>
-          NOTIFY HOST
+          {needsApproval ? 'NOTIFY HOST' : 'REGISTER'}
         </Text>
       </TouchableOpacity>
       {!hostId ? (

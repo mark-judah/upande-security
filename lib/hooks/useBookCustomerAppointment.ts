@@ -17,7 +17,11 @@ export function useBookCustomerAppointment() {
       qc.invalidateQueries({ queryKey: ['pending-approvals'] });
       qc.invalidateQueries({ queryKey: ['daily-summary'] });
       qc.invalidateQueries({ queryKey: ['gate-activity'] });
-      feedback.success(`Appointment booked for ${result.customer_name} — pending host review`);
+      feedback.success(
+        result.approval_required === false
+          ? `Appointment booked for ${result.customer_name} — ready to check in`
+          : `Appointment booked for ${result.customer_name} — pending host review`,
+      );
     },
     onError: (err: Error) => feedback.error(err.message || 'Could not book appointment'),
   });

@@ -37,7 +37,8 @@ import { useContractorSearch } from '@/lib/hooks/useContractorSearch';
 import { useAppointmentWorkflowState } from '@/lib/hooks/useAppointmentWorkflowState';
 import { useCheckIn } from '@/lib/hooks/useCheckIn';
 import { api } from '@/lib/services/api';
-import type { ContractorPersonnelInput, SaveVisitPeopleAndItemsInput, VisitCarriedItem } from '@/lib/services/api';
+import type { ContractorPersonnelInput, SaveVisitPeopleAndItemsInput, ServiceProvider, VisitCarriedItem } from '@/lib/services/api';
+import { ProviderPeople, ProviderResults } from '@/components/gate/ProviderResults';
 import {
   PassengersItemsSection,
   PASSENGER_TRANSPORT_MODES,
@@ -99,6 +100,9 @@ export default function GateTab() {
     useState<VisitorAppointmentSearchResult | null>(null);
   const [isWalkIn, setIsWalkIn] = useState(false);
   const [revisitInfo, setRevisitInfo] = useState<VisitorHistoryResult | null>(null);
+  // Other Visit: providers found for the search, and the one picked.
+  const [providerResults, setProviderResults] = useState<ServiceProvider[] | null>(null);
+  const [provider, setProvider] = useState<ServiceProvider | null>(null);
   // Which identity fields to hard-lock, captured ONCE at the moment of a
   // match (onProceed / onRegisterAsWalkIn) - never re-derived from the
   // live form value. Deriving "locked" from "does this field currently
@@ -143,6 +147,18 @@ export default function GateTab() {
   const carriedItemsEnabled = useFeatureFlag('feature_carried_items');
   const staffCheckinEnabled = useFeatureFlag('feature_staff_checkin');
   const approvalRequired = useFeatureFlag('feature_visitor_approval_workflow');
+  // Per kind of visit, under the master switch: Other Visits, Contractors and
+  // Customers can each skip the host (booked Open: badge, then check in).
+  const approvalOtherVisits = useFeatureFlag('feature_approval_other_visits');
+  const approvalContractors = useFeatureFlag('feature_approval_contractors');
+  const approvalCustomers = useFeatureFlag('feature_approval_customers');
+  const approvalFor = (visitorType?: string | null): boolean => {
+    if (!approvalRequired) return false;
+    if (visitorType === OTHER_VISIT) return approvalOtherVisits;
+    if (visitorType === 'Contractor') return approvalContractors;
+    if (visitorType === 'Customer') return approvalCustomers;
+    return true;
+  };
   const hostReceiptEnabled = useFeatureFlag('feature_host_receipt_confirmation');
   const hiddenCheckInTypes: CheckInType[] = [
     ...(staffCheckinEnabled ? [] : [CheckInType.Staff]),
@@ -213,6 +229,8 @@ export default function GateTab() {
     setRevisitInfo(null);
     setContractorResult(null);
     setVisitorEntryGate(null);
+    setProviderResults(null);
+    setProvider(null);
     walkInIdempotencyKeyRef.current = null;
     reset(emptyVisitorForm);
     resetBelongings();
@@ -285,9 +303,18 @@ export default function GateTab() {
     setRevisitInfo(null);
     setLockedFields({});
     setVisitorEntryGate(null);
+    setProviderResults(null);
+    setProvider(null);
     resetBelongings();
 
     try {
+      // Other Visit: search the service provider, not the person. A visit
+      // code (all digits) still finds an already-booked visit below.
+      if (isOtherVisit && !/^\d{4,8}$/.test(q)) {
+        const list = await api.searchServiceProviders(q);
+        if (searchRequestIdRef.current === requestId) setProviderResults(list);
+        return;
+      }
       if (isVisitorFlow) {
         const result = await visitorSearch.mutateAsync(q);
         setVisitorResult(result);
@@ -337,6 +364,19 @@ export default function GateTab() {
       host_name: result.host_name ?? '',
       customer_details: result.purpose ?? '',
     });
+  }
+
+  // A provider picked from the Other Visit search (or a new one typed in):
+  // open the registration with it filled in. A new provider is kept on this
+  // visit only - never added to Supplier.
+  function onPickProvider(p: ServiceProvider) {
+    setProviderResults(null);
+    onRegisterAsWalkIn();
+    setProvider(p);
+    // onRegisterAsWalkIn may put the search text in Name - it was the provider.
+    setValue('customer_name', '');
+    setValue('customer_organization', p.provider);
+    if (p.other_visit_type) setValue('custom_other_visit_type', p.other_visit_type);
   }
 
   function onRegisterAsWalkIn(history?: VisitorHistoryResult) {
@@ -452,6 +492,10 @@ export default function GateTab() {
       feedback.warning('Pick the kind of visit');
       return;
     }
+    if (isOtherVisit && !values.customer_organization?.trim()) {
+      feedback.warning('Enter the service provider - search for it above, or type it in');
+      return;
+    }
     const phone = values.customer_phone_number.trim();
     // Lazily generated here too, in case this ever gets called without
     // having gone through onRegisterAsWalkIn first — never send the
@@ -499,7 +543,11 @@ export default function GateTab() {
         purpose: values.customer_details || '',
       });
       setIsWalkIn(false);
-      feedback.success('Host notified — waiting for approval');
+      feedback.success(
+        result.approval_required === false
+          ? 'Registered — issue the badge, then check them in'
+          : 'Host notified — waiting for approval',
+      );
     } catch (e) {
       // Deliberately leave walkInIdempotencyKeyRef untouched on error — a
       // retry of this same attempt (same guard, same form, tapping SAVE
@@ -555,7 +603,11 @@ export default function GateTab() {
         host_name: result.host_id,
       } as VisitorAppointmentSearchResult);
       setContractorResult(null);
-      feedback.success('Host notified — waiting for approval');
+      feedback.success(
+        result.approval_required === false
+          ? 'Registered — issue the badges, then check them in'
+          : 'Host notified — waiting for approval',
+      );
     } catch (e) {
       feedback.error(e instanceof Error ? e.message : 'Failed to notify host');
     } finally {
@@ -637,7 +689,11 @@ export default function GateTab() {
           selectedType === CheckInType.Contractor ? (
             <SearchBar
               value={searchQuery}
-              placeholder={`Search ${CHECK_IN_TYPE_LABELS[selectedType]} (ID/Name)`}
+              placeholder={
+                isOtherVisit
+                  ? 'Search service provider (or visit code)'
+                  : `Search ${CHECK_IN_TYPE_LABELS[selectedType]} (ID/Name)`
+              }
               onChangeText={setSearchQuery}
               // Explicit no-arg call - onManualSearch now takes an optional
               // override param for the scan-to-search path below, and
@@ -708,6 +764,10 @@ export default function GateTab() {
             )
           ) : null}
 
+          {isOtherVisit && providerResults ? (
+            <ProviderResults query={searchQuery} results={providerResults} onPick={onPickProvider} />
+          ) : null}
+
           {selectedType === CheckInType.Staff ? <StaffCheckInPanel /> : null}
 
           {selectedType === CheckInType.Dispatch ? <DispatchGatePanel /> : null}
@@ -724,6 +784,7 @@ export default function GateTab() {
               onNotify={onContractorNotify}
               busy={vehicleBusy}
               showItems={carriedItemsEnabled}
+              needsApproval={approvalFor('Contractor')}
             />
           ) : null}
 
@@ -740,11 +801,11 @@ export default function GateTab() {
               {selectedAppointment.name &&
               workflowQuery.data &&
               !workflowQuery.data.custom_check_in_time &&
-              canCheckInFrom((workflowQuery.data.workflow_state as WorkflowState) ?? 'Open', approvalRequired) ? (
+              canCheckInFrom((workflowQuery.data.workflow_state as WorkflowState) ?? 'Open', approvalFor('Contractor')) ? (
                 <ContractorBadgeIssuer appointment={selectedAppointment.name} />
               ) : null}
               <ActionButtons
-                approvalRequired={approvalRequired}
+                approvalRequired={approvalFor('Contractor')}
                 appointment={workflowQuery.data}
                 loading={workflowQuery.isLoading}
                 onNotifyHost={() => {}}
@@ -767,6 +828,7 @@ export default function GateTab() {
               }}
               onSave={onNotifyWalkIn}
               saving={vehicleBusy}
+              needsApproval={approvalFor(isOtherVisit ? OTHER_VISIT : VISITOR)}
             >
               {revisitInfo?.found ? (
                 <InfoAlert tone="info">
@@ -777,6 +839,26 @@ export default function GateTab() {
                   . Please confirm the transport / vehicle details below.
                 </InfoAlert>
               ) : null}
+              {isOtherVisit && provider ? (
+                <>
+                  <InfoAlert tone="info">
+                    Service provider: {provider.provider}
+                    {provider.source === 'supplier'
+                      ? ' (supplier)'
+                      : provider.people.length
+                        ? ' (from earlier visits)'
+                        : ' (new — kept on this visit only)'}
+                  </InfoAlert>
+                  <ProviderPeople
+                    people={provider.people}
+                    onPick={(person) => {
+                      setValue('customer_name', person.name);
+                      setValue('customer_phone_number', person.phone);
+                      setValue('id_ref', person.id_number);
+                    }}
+                  />
+                </>
+              ) : null}
               <VisitorForm
                 control={control}
                 errors={errors}
@@ -784,6 +866,7 @@ export default function GateTab() {
                 watchTransport={watchTransport}
                 watchHostId={watchHostId}
                 watchHostName={watchHostName}
+                organizationLabel={isOtherVisit ? 'Service provider' : undefined}
                 onScanId={() => {
                   // Explicit, not relying on the store's default - a
                   // search-bar scan elsewhere in the same session could
@@ -816,6 +899,12 @@ export default function GateTab() {
 
           {isVisitorFlow && selectedAppointment && !isWalkIn ? (() => {
             const wf = workflowQuery.data;
+            // The loaded visit's own kind decides (a customer booking found by
+            // a visitor search follows the customer rule), else the screen's.
+            const visitApproval = approvalFor(
+              (wf as { custom_visitor_type?: string | null } | undefined)?.custom_visitor_type ||
+                (isOtherVisit ? OTHER_VISIT : VISITOR),
+            );
             const visitorState: WorkflowState | null = wf
               ? wf.custom_check_out_time
                 ? 'Visitor Checked Out'
@@ -830,7 +919,7 @@ export default function GateTab() {
               VISITOR_BADGE_ENABLED &&
               visitorBadgesEnabled &&
               visitorState != null &&
-              (canCheckInFrom(visitorState, approvalRequired) ||
+              (canCheckInFrom(visitorState, visitApproval) ||
                 visitorState === 'Visitor Checked In' ||
                 visitorState === 'Visitor Checked Out');
             const hasBadge = Boolean(wf?.custom_visitor_badge_number);
@@ -846,7 +935,7 @@ export default function GateTab() {
               VISITOR_BADGE_ENABLED &&
               visitorBadgesEnabled &&
               visitorState &&
-              canCheckInFrom(visitorState, approvalRequired) &&
+              canCheckInFrom(visitorState, visitApproval) &&
               !hasBadge
                 ? 'Issue a visitor badge before checking them in.'
                 : undefined;
@@ -887,7 +976,7 @@ export default function GateTab() {
                   />
                 ) : null}
                 <ActionButtons
-                  approvalRequired={approvalRequired}
+                  approvalRequired={visitApproval}
                   appointment={workflowQuery.data}
                   loading={workflowQuery.isLoading}
                   onNotifyHost={onNotifyHost}

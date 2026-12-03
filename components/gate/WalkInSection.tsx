@@ -7,10 +7,12 @@ type Props = {
   onClose: () => void;
   onSave: () => void;
   saving?: boolean;
+  /** Visits that skip host approval register instead of notifying. */
+  needsApproval?: boolean;
   children: ReactNode;
 };
 
-export function WalkInSection({ onClose, onSave, saving, children }: Props) {
+export function WalkInSection({ onClose, onSave, saving, needsApproval = true, children }: Props) {
   return (
     <View style={{ marginTop: spacing.sm }}>
       <View
@@ -57,11 +59,11 @@ export function WalkInSection({ onClose, onSave, saving, children }: Props) {
           marginTop: spacing.xs,
         }}
       >
-        <Ionicons name="notifications" size={18} color={COLORS.textOnPrimary} />
+        <Ionicons name={needsApproval ? 'notifications' : 'checkmark-circle'} size={18} color={COLORS.textOnPrimary} />
         <Text
           style={{ color: COLORS.textOnPrimary, fontWeight: '700', marginLeft: 6, letterSpacing: 0.5 }}
         >
-          NOTIFY HOST
+          {needsApproval ? 'NOTIFY HOST' : 'REGISTER'}
         </Text>
       </TouchableOpacity>
     </View>

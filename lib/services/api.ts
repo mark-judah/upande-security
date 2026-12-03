@@ -60,6 +60,11 @@ export type SecurityHeadContact = {
 // turned off.
 export type SecurityFeatureFlags = {
   feature_visitor_approval_workflow: boolean;
+  /** Per kind, under feature_visitor_approval_workflow: off = booked Open,
+   *  badge and check-in straight away. Absent on older servers (= on). */
+  feature_approval_other_visits?: boolean;
+  feature_approval_contractors?: boolean;
+  feature_approval_customers?: boolean;
   feature_contractor_checkin: boolean;
   feature_sos_alert: boolean;
   feature_patrol_geofence_alerts: boolean;
@@ -247,6 +252,20 @@ export type GuardLocation = {
 // ---------------------------------------------------------------------------
 // My Visitors - a host's own visits (upande_security.api.visit_review)
 // ---------------------------------------------------------------------------
+export type ServiceProviderPerson = { name: string; phone: string; id_number: string };
+
+export type ServiceProvider = {
+  provider: string;
+  /** "supplier": on the Supplier list; "previous": keyed in on an earlier visit. */
+  source: 'supplier' | 'previous';
+  supplier?: string | null;
+  /** Kind of their last Other Visit, to preselect. */
+  other_visit_type?: string | null;
+  /** People they sent before, newest first. */
+  people: ServiceProviderPerson[];
+  last_visit?: string | null;
+};
+
 export type MyVisit = {
   name: string;
   customer_name: string;
@@ -572,6 +591,8 @@ export type NotifyHostResult = {
 };
 
 export type CreateWalkInNotifyResult = {
+  /** False when this kind of visit skips host approval (booked Open). Absent on older servers. */
+  approval_required?: boolean;
   name: string;
   customer_name: string;
   host_id: string;
@@ -604,6 +625,8 @@ export type CreateContractorNotifyInput = {
   personnel?: ContractorPersonnelInput[];
 };
 export type CreateContractorNotifyResult = {
+  /** False when this kind of visit skips host approval (booked Open). Absent on older servers. */
+  approval_required?: boolean;
   name: string;
   customer_name: string;
   host_id: string;
@@ -1518,6 +1541,8 @@ export type BookCustomerAppointmentInput = {
 };
 
 export type BookCustomerAppointmentResult = {
+  /** False when this kind of visit skips host approval (booked Open). Absent on older servers. */
+  approval_required?: boolean;
   name: string;
   customer_name: string;
   custom_customer: string;
@@ -2189,6 +2214,10 @@ export const api = {
   // visit_purposes with the session). Sites without it: the call fails, and
   // Purpose stays free text.
   visitPurposes: () => call<string[]>('visit_purposes'),
+  // Other Visit: find the service provider - Supplier list, or one keyed in
+  // on an earlier visit (never added to Supplier).
+  searchServiceProviders: (query: string) =>
+    call<ServiceProvider[]>('upande_security.api.service_providers.search_service_providers', { query }),
   // My Visitors (host's own view) - upande_security.api.visit_review.
   myVisits: () => call<MyVisitsResult>('upande_security.api.visit_review.my_visits'),
   reviewVisit: (input: ReviewVisitInput) =>
