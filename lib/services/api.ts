@@ -785,6 +785,9 @@ export type CreateWalkInInput = {
   visitor_type?: string;
   /** For an Other Visit: its kind from api.listOtherVisitTypes. */
   other_visit_type?: string;
+  /** Everyone the visitor brought (an Other Visit's team), saved on the
+   *  visit's Personnel Sent table. Older servers ignore it. */
+  personnel?: ContractorPersonnelInput[];
   scheduled_time?: string;
   /** One key per form-fill, resent unchanged on every retry of the same
    * submission — lets the server recognize "this exact attempt already

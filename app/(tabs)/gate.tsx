@@ -39,6 +39,7 @@ import { useCheckIn } from '@/lib/hooks/useCheckIn';
 import { api } from '@/lib/services/api';
 import type { ContractorPersonnelInput, SaveVisitPeopleAndItemsInput, ServiceProvider, VisitCarriedItem } from '@/lib/services/api';
 import { ProviderPeople, ProviderResults } from '@/components/gate/ProviderResults';
+import { PersonnelList, newPersonnelDraft, type PersonnelDraft } from '@/components/gate/PersonnelList';
 import {
   PassengersItemsSection,
   PASSENGER_TRANSPORT_MODES,
@@ -103,6 +104,8 @@ export default function GateTab() {
   // Other Visit: providers found for the search, and the one picked.
   const [providerResults, setProviderResults] = useState<ServiceProvider[] | null>(null);
   const [provider, setProvider] = useState<ServiceProvider | null>(null);
+  // Other Visit: the rest of the provider's team (the form's person leads).
+  const [otherPersonnel, setOtherPersonnel] = useState<PersonnelDraft[]>([]);
   // Which identity fields to hard-lock, captured ONCE at the moment of a
   // match (onProceed / onRegisterAsWalkIn) - never re-derived from the
   // live form value. Deriving "locked" from "does this field currently
@@ -231,6 +234,7 @@ export default function GateTab() {
     setVisitorEntryGate(null);
     setProviderResults(null);
     setProvider(null);
+    setOtherPersonnel([]);
     walkInIdempotencyKeyRef.current = null;
     reset(emptyVisitorForm);
     resetBelongings();
@@ -373,6 +377,7 @@ export default function GateTab() {
     setProviderResults(null);
     onRegisterAsWalkIn();
     setProvider(p);
+    setOtherPersonnel([]);
     // onRegisterAsWalkIn may put the search text in Name - it was the provider.
     setValue('customer_name', '');
     setValue('customer_organization', p.provider);
@@ -518,6 +523,19 @@ export default function GateTab() {
         organization: values.customer_organization,
         visitor_type: isOtherVisit ? OTHER_VISIT : VISITOR,
         other_visit_type: isOtherVisit ? values.custom_other_visit_type : undefined,
+        // Other Visit team: the person on the form leads, then everyone listed.
+        personnel: isOtherVisit
+          ? [
+              {
+                full_name: values.customer_name.trim(),
+                id_number: values.id_ref?.trim() ?? '',
+                is_team_leader: true,
+              },
+              ...otherPersonnel
+                .filter((r) => r.full_name.trim())
+                .map((r) => ({ full_name: r.full_name.trim(), id_number: r.id_number.trim(), is_team_leader: false })),
+            ]
+          : undefined,
         passengers: showPassengerNames
           ? toPassengerPayload(passengerDrafts).length
           : values.custom_number_of_passengers,
@@ -527,6 +545,7 @@ export default function GateTab() {
       // Success — this attempt is done, the NEXT walk-in (for anyone) must
       // get its own fresh key rather than ever reusing this one.
       walkInIdempotencyKeyRef.current = null;
+      setOtherPersonnel([]);
       try {
         await saveBelongings(result.name);
       } catch (e) {
@@ -857,9 +876,17 @@ export default function GateTab() {
                   <ProviderPeople
                     people={provider.people}
                     onPick={(person) => {
-                      setValue('customer_name', person.name);
-                      setValue('customer_phone_number', person.phone);
-                      setValue('id_ref', person.id_number);
+                      // First pick fills the team leader (the form); the rest
+                      // join the personnel list below.
+                      if (!getValues('customer_name')?.trim()) {
+                        setValue('customer_name', person.name);
+                        setValue('customer_phone_number', person.phone);
+                        setValue('id_ref', person.id_number);
+                        return;
+                      }
+                      const taken = (n: string) => n.trim().toLowerCase() === person.name.trim().toLowerCase();
+                      if (taken(getValues('customer_name') ?? '') || otherPersonnel.some((r) => taken(r.full_name))) return;
+                      setOtherPersonnel((rows) => [...rows, newPersonnelDraft(person.name, person.id_number)]);
                     }}
                   />
                 </>
@@ -883,6 +910,9 @@ export default function GateTab() {
                 hidePassengerCount={passengerNamesEnabled}
                 otherVisitTypes={isOtherVisit ? otherVisitTypes : undefined}
               />
+              {isOtherVisit ? (
+                <PersonnelList rows={otherPersonnel} onChange={setOtherPersonnel} disabled={vehicleBusy} />
+              ) : null}
               <PassengersItemsSection
                 visitorName={watchCustomerName ?? ''}
                 showPassengers={showPassengerNames}
