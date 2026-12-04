@@ -30,7 +30,8 @@ export function MrzPhotoScanner({
   onManual,
 }: {
   onCard: (name: string | undefined, idNumber: string | undefined) => void;
-  onUseMlKit: () => void;
+  /** Offer the old ML Kit (card-frame) scanner; omitted = no such link. */
+  onUseMlKit?: () => void;
   onManual: () => void;
 }) {
   const camera = useRef<CameraView>(null);
@@ -131,9 +132,11 @@ export function MrzPhotoScanner({
           <Text style={s.scanText}>{!ready ? 'Loading scanner…' : busy ? 'Reading…' : 'SCAN'}</Text>
         </TouchableOpacity>
         <View style={s.links}>
-          <TouchableOpacity onPress={onUseMlKit} style={s.link}>
-            <Text style={s.linkText}>Use the old scanner</Text>
-          </TouchableOpacity>
+          {onUseMlKit ? (
+            <TouchableOpacity onPress={onUseMlKit} style={s.link}>
+              <Text style={s.linkText}>Use the old scanner</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity onPress={onManual} style={s.link}>
             <Text style={s.linkText}>Enter details manually</Text>
           </TouchableOpacity>

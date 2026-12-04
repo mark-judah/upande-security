@@ -33,11 +33,13 @@ import { audio } from '@/src/core/audio';
  */
 export default function ScanIdModal() {
   const [permission, requestPermission] = useCameraPermissions();
-  // Beta: System Managers get our own MRZ reader first (MrzPhotoScanner),
-  // with ML Kit one tap away; everyone else keeps ML Kit only.
+  // Everyone gets our own MRZ reader (MrzPhotoScanner): point at the back of
+  // the card and tap SCAN, no card frame to line up. System Managers can
+  // still fall back to the old ML Kit scanner (with its card frame).
   const session = useSessionInfo();
   const [useOldScanner, setUseOldScanner] = useState(false);
-  const beta = !useOldScanner && (session.data?.roles ?? []).includes('System Manager');
+  const isSystemManager = (session.data?.roles ?? []).includes('System Manager');
+  const beta = !useOldScanner;
   const sessionKnown = session.isFetched || session.isError;
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -187,7 +189,7 @@ export default function ScanIdModal() {
     return (
       <MrzPhotoScanner
         onCard={finishWithCard}
-        onUseMlKit={() => setUseOldScanner(true)}
+        onUseMlKit={isSystemManager ? () => setUseOldScanner(true) : undefined}
         onManual={finishManually}
       />
     );
