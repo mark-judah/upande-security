@@ -17,12 +17,17 @@ const REASONS: Record<string, string> = {
   'did not check out': 'The MRZ did not read clearly - hold steady, avoid glare',
 };
 
+// Pause between automatic reads - long enough for the engine's WebView and
+// the camera to breathe on a low-end phone, short enough to feel live.
+const AUTO_GAP_MS = 500;
+
 /**
- * Beta: our own MRZ reader (mrz-scanner, trained on Kenyan ID layouts)
- * instead of ML Kit. The guard points at the back of the card and taps SCAN;
- * the photo goes to a hidden WebView that finds the three MRZ lines, reads
- * them and returns them only if every check digit passes. The result is
- * validated again here with the same parseMrz the ML Kit path uses.
+ * Our own MRZ reader (mrz-scanner, trained on Kenyan ID layouts) instead of
+ * ML Kit. The guard just points at the back of the card: it reads on its own,
+ * taking a silent photo, handing it to a hidden WebView that finds the three
+ * MRZ lines and returns them only if every check digit passes, and trying
+ * again until one does. The result is validated again here with the same
+ * parseMrz the ML Kit path uses.
  */
 export function MrzPhotoScanner({
   onCard,
@@ -39,7 +44,12 @@ export function MrzPhotoScanner({
   const pending = useRef(new Map<number, (m: EngineMsg) => void>());
   const nextId = useRef(1);
   const [ready, setReady] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Set once a card is read (or the screen closes): the automatic loop stops.
+  const finished = useRef(false);
+  const onCardRef = useRef(onCard);
+  onCardRef.current = onCard;
   const [message, setMessage] = useState<string | null>(null);
   const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
 
@@ -62,6 +72,7 @@ export function MrzPhotoScanner({
   // A photo around 1280-1600 px across is plenty for the MRZ and quick to
   // move and decode; full-resolution camera photos are 10x the data.
   const onCameraReady = useCallback(async () => {
+    setCameraReady(true);
     try {
       const sizes = (await camera.current?.getAvailablePictureSizesAsync()) ?? [];
       const parsed = sizes
@@ -74,70 +85,98 @@ export function MrzPhotoScanner({
     }
   }, []);
 
-  const scan = useCallback(async () => {
-    if (!camera.current || !ready || busy) return;
+  // One read: a silent photo through the engine. True once a card checks out.
+  const attempt = useCallback(async (): Promise<boolean> => {
+    if (!camera.current) return false;
     setBusy(true);
-    setMessage(null);
     try {
-      const photo = await camera.current.takePictureAsync({ base64: true, quality: 0.85 });
+      const photo = await camera.current.takePictureAsync({ base64: true, quality: 0.85, shutterSound: false });
       if (!photo?.base64) throw new Error('No photo');
       const id = nextId.current++;
       const reply = await new Promise<EngineMsg>((resolve) => {
         pending.current.set(id, resolve);
         web.current?.postMessage(JSON.stringify({ type: 'read', id, jpeg: photo.base64 }));
       });
+      if (finished.current) return true;
       if (reply.type === 'error') {
         setMessage('Scanner error: ' + reply.message);
-        return;
+        return false;
       }
-      if (reply.type !== 'result') return;
+      if (reply.type !== 'result') return false;
       const card = reply.lines ? parseMrz(reply.lines.join('\n')) : null;
       if (card) {
-        onCard(card.name, card.idNumber);
-        return;
+        finished.current = true;
+        onCardRef.current(card.name, card.idNumber);
+        return true;
       }
-      setMessage(`${REASONS[reply.reason] ?? 'No read'} (${(reply.ms / 1000).toFixed(1)} s)`);
+      setMessage(REASONS[reply.reason] ?? 'Hold the back of the ID steady');
+      return false;
     } catch (e) {
-      setMessage('Could not take the photo - try again');
       if (__DEV__) console.warn('[MrzPhotoScanner]', e);
+      return false;
     } finally {
       setBusy(false);
     }
-  }, [ready, busy, onCard]);
+  }, []);
 
-  useEffect(() => () => pending.current.clear(), []);
+  // Read automatically once the engine and the camera are both up: try,
+  // pause, try again, until a card checks out or the screen goes away.
+  useEffect(() => {
+    if (!ready || !cameraReady) return;
+    let stopped = false;
+    (async () => {
+      while (!stopped && !finished.current) {
+        const ok = await attempt();
+        if (ok || stopped) break;
+        await new Promise((r) => setTimeout(r, AUTO_GAP_MS));
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [ready, cameraReady, attempt]);
+
+  useEffect(
+    () => () => {
+      finished.current = true;
+      pending.current.clear();
+    },
+    [],
+  );
 
   return (
     <View style={s.root}>
       <CameraView ref={camera} style={s.camera} facing="back" pictureSize={pictureSize} onCameraReady={onCameraReady} />
       <View pointerEvents="none" style={s.overlay}>
-        <Text style={s.badge}>NEW SCANNER (BETA)</Text>
         {/* No frame: the engine finds the MRZ anywhere in the photo. */}
         <Text style={s.hint}>Point at the back of the ID -{'\n'}the 3 lines of letters and {'<<<'} must be in view</Text>
       </View>
       <View style={s.controls}>
         {message ? <Text style={s.message}>{message}</Text> : null}
-        <TouchableOpacity
-          onPress={scan}
-          disabled={!ready || busy}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          style={[s.scanBtn, (!ready || busy) && { opacity: 0.6 }]}
-        >
-          {busy || !ready ? (
+        {/* No button: it reads on its own. This only says what it is doing. */}
+        <View style={s.status}>
+          {!ready || !cameraReady ? (
             <ActivityIndicator color="#000000" />
           ) : (
             <MaterialIcons name="document-scanner" size={22} color="#000000" />
           )}
-          <Text style={s.scanText}>{!ready ? 'Loading scanner…' : busy ? 'Reading…' : 'SCAN'}</Text>
-        </TouchableOpacity>
+          <Text style={s.statusText}>
+            {!ready || !cameraReady ? 'Starting scanner…' : busy ? 'Reading…' : 'Scanning…'}
+          </Text>
+        </View>
         <View style={s.links}>
           {onUseMlKit ? (
             <TouchableOpacity onPress={onUseMlKit} style={s.link}>
               <Text style={s.linkText}>Use the old scanner</Text>
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity onPress={onManual} style={s.link}>
+          <TouchableOpacity
+            onPress={() => {
+              finished.current = true;
+              onManual();
+            }}
+            style={s.link}
+          >
             <Text style={s.linkText}>Enter details manually</Text>
           </TouchableOpacity>
         </View>
@@ -163,20 +202,10 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000000' },
   camera: { flex: 1 },
   overlay: { position: 'absolute', top: 48, left: 0, right: 0, alignItems: 'center' },
-  badge: {
-    color: '#000000',
-    backgroundColor: '#FBBF24',
-    fontSize: 11,
-    fontWeight: '700',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-    marginBottom: 12,
-  },
   hint: { color: '#FFFFFF', fontSize: 13, textAlign: 'center', marginTop: 14, textShadowColor: '#000000', textShadowRadius: 4 },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: 32, alignItems: 'center' },
   message: { color: '#FBBF24', fontSize: 13, textAlign: 'center', marginBottom: 12, textShadowColor: '#000000', textShadowRadius: 4 },
-  scanBtn: {
+  status: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -186,7 +215,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 28,
     gap: 8,
   },
-  scanText: { color: '#000000', fontWeight: '700', fontSize: 16 },
+  statusText: { color: '#000000', fontWeight: '700', fontSize: 16 },
   links: { flexDirection: 'row', marginTop: 10 },
   link: { padding: 10 },
   linkText: { color: '#FFFFFF', textDecorationLine: 'underline' },
