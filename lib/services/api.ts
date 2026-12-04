@@ -107,7 +107,13 @@ export type VisitPassenger = {
   phone?: string;
 };
 
-export type CarriedItemExitStatus = 'Inside' | 'Left with owner' | 'Not seen leaving' | 'Left with document';
+export type CarriedItemExitStatus =
+  | 'Inside'
+  | 'Left with owner'
+  | 'Not seen leaving'
+  | 'Left with document'
+  // Contractor materials for the job: used up on site, never checked at exit.
+  | 'Used on site';
 
 export type VisitCarriedItem = {
   name?: string;
@@ -115,6 +121,9 @@ export type VisitCarriedItem = {
   item: string;
   qty?: number;
   serial_notes?: string;
+  /** 'Personal item' | 'Tool / Equipment' | 'Materials for the job'; the last
+   *  is used up on site (exit status 'Used on site', no exit check). */
+  item_kind?: string;
   exit_status?: CarriedItemExitStatus;
   exit_time?: string | null;
   exit_checked_by?: string | null;
@@ -612,7 +621,8 @@ export type ContractorPersonnelInput = {
 export type CreateContractorNotifyInput = {
   contractor_ref?: string;
   contractor_name?: string;
-  host: string;
+  /** Optional: contractors mostly come to work, not to see someone. */
+  host?: string;
   phone?: string;
   purpose?: string;
   plate?: string;

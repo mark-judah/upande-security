@@ -580,7 +580,7 @@ export default function GateTab() {
   }
 
   async function onContractorNotify(input: {
-    host: string;
+    host?: string;
     plate?: string;
     passengers?: number;
     transportMode: string;

@@ -3,7 +3,6 @@ import { PurposeField } from '@/components/forms/PurposeField';
 import { View, Text, TouchableOpacity, TextInput, Platform, ActivityIndicator } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
-import { HostSearchField } from '@/components/forms/HostSearchField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import type { ContractorSearchResult } from '@/lib/api/types';
 import { fetchContractorPersonnelHistory } from '@/lib/api/contractors';
@@ -56,7 +55,7 @@ const ID_LOOKUP_DEBOUNCE_MS = 400;
 type Props = {
   result: ContractorSearchResult;
   onNotify: (input: {
-    host: string;
+    host?: string;
     plate?: string;
     passengers?: number;
     transportMode: ContractorTransportMode;
@@ -77,8 +76,6 @@ type Props = {
 export function ContractorForm({ result, onNotify, busy, showItems, needsApproval = true }: Props) {
   const [passengers, setPassengers] = useState('');
   const [plate, setPlate] = useState('');
-  const [hostId, setHostId] = useState<string | null>(null);
-  const [hostName, setHostName] = useState<string | null>(null);
   const [transportMode, setTransportMode] = useState<ContractorTransportMode>('On Foot');
   const [scopeOfWork, setScopeOfWork] = useState('');
   const [purpose, setPurpose] = useState('');
@@ -161,7 +158,6 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
   };
 
   const submit = () => {
-    if (!hostId) return;
     const raw = passengers.trim();
     const num = parseInt(raw, 10);
     const validPersonnel = personnel
@@ -172,7 +168,6 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
         is_team_leader: p.is_team_leader,
       }));
     onNotify({
-      host: hostId,
       plate: showPlateField ? plate.trim() || undefined : undefined,
       passengers: showFullVehicleFields && raw && Number.isFinite(num) && num >= 0 ? num : undefined,
       transportMode,
@@ -215,21 +210,6 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
             </View>
           ) : null}
         </View>
-      </View>
-
-      <View style={{ marginTop: 14 }}>
-        <HostSearchField
-          selectedHostId={hostId}
-          selectedHostName={hostName}
-          onSelect={(id, name) => {
-            setHostId(id);
-            setHostName(name);
-          }}
-          onClear={() => {
-            setHostId(null);
-            setHostName(null);
-          }}
-        />
       </View>
 
       <View style={{ marginTop: 14 }}>
@@ -454,18 +434,19 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
             items={itemDrafts}
             onItemsChange={setItemDrafts}
             busy={busy}
+            itemKinds
           />
         </View>
       ) : null}
 
       <TouchableOpacity
         onPress={submit}
-        disabled={busy || !hostId}
+        disabled={busy}
         activeOpacity={0.8}
         accessibilityRole="button"
         style={{
           backgroundColor: COLORS.primary,
-          opacity: busy || !hostId ? 0.6 : 1,
+          opacity: busy ? 0.6 : 1,
           borderRadius: borderRadius.md,
           paddingVertical: 14,
           minHeight: 48,
@@ -480,11 +461,6 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
           {needsApproval ? 'NOTIFY HOST' : 'REGISTER'}
         </Text>
       </TouchableOpacity>
-      {!hostId ? (
-        <Text style={{ fontSize: fontSize.xs, color: COLORS.textMuted, marginTop: spacing.xs, textAlign: 'center' }}>
-          Select a host to continue
-        </Text>
-      ) : null}
     </View>
   );
 }

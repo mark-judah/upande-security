@@ -17,7 +17,13 @@ export type ItemDraft = {
   item: string;
   qty: string;
   serial_notes: string;
+  /** Contractors: 'Tool / Equipment' (checked at exit) or 'Materials for the
+   *  job' (used up on site, not checked at exit). */
+  item_kind?: string;
 };
+
+export const ITEM_KIND_TOOL = 'Tool / Equipment';
+export const ITEM_KIND_MATERIALS = 'Materials for the job';
 
 // Passengers only make sense for transport that carries them.
 export const PASSENGER_TRANSPORT_MODES = ['Vehicle', 'Motorcycle'];
@@ -44,6 +50,7 @@ export function itemDraftsFrom(rows: VisitCarriedItem[]): ItemDraft[] {
     item: i.item ?? '',
     qty: i.qty != null ? String(i.qty) : '1',
     serial_notes: i.serial_notes ?? '',
+    item_kind: i.item_kind ?? undefined,
   }));
 }
 
@@ -65,6 +72,7 @@ export function toItemPayload(rows: ItemDraft[]): VisitCarriedItem[] {
       item: i.item.trim(),
       qty: Math.max(parseInt(i.qty, 10) || 1, 1),
       serial_notes: i.serial_notes.trim(),
+      ...(i.item_kind ? { item_kind: i.item_kind } : {}),
     }));
 }
 
@@ -73,6 +81,9 @@ type Props = {
   visitorName: string;
   // Extra people items can belong to, e.g. a contractor's personnel.
   extraPeople?: string[];
+  // Contractors: each item is a tool (checked at exit) or materials for the
+  // job (used up on site, not checked at exit).
+  itemKinds?: boolean;
   showPassengers: boolean;
   showItems: boolean;
   passengers: PassengerDraft[];
@@ -85,6 +96,7 @@ type Props = {
 export function PassengersItemsSection({
   visitorName,
   extraPeople = [],
+  itemKinds = false,
   showPassengers,
   showItems,
   passengers,
@@ -175,9 +187,11 @@ export function PassengersItemsSection({
 
       {showItems ? (
         <View style={s.section}>
-          <Text style={s.sectionTitle}>Registered Personal Items</Text>
+          <Text style={s.sectionTitle}>{itemKinds ? 'Goods brought in' : 'Registered Personal Items'}</Text>
           <Text style={s.hint}>
-            What each person is bringing in. They are checked again at exit.
+            {itemKinds
+              ? 'Tools and equipment are checked again at exit. Materials for the job are used up on site and are not.'
+              : 'What each person is bringing in. They are checked again at exit.'}
           </Text>
           {items.map((it, idx) => {
             const owner = it.carried_by || visitorLabel;
@@ -226,6 +240,28 @@ export function PassengersItemsSection({
                     </View>
                   </>
                 ) : null}
+                {itemKinds ? (
+                  <View style={s.chips}>
+                    {[ITEM_KIND_TOOL, ITEM_KIND_MATERIALS].map((kind) => {
+                      const selected = (it.item_kind || ITEM_KIND_TOOL) === kind;
+                      return (
+                        <TouchableOpacity
+                          key={kind}
+                          onPress={() => updateItem(it.key, { item_kind: kind })}
+                          disabled={busy}
+                          activeOpacity={0.8}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected }}
+                          style={[s.chip, selected ? s.chipSelected : null]}
+                        >
+                          <Text style={[s.chipText, selected ? s.chipTextSelected : null]} numberOfLines={1}>
+                            {kind === ITEM_KIND_TOOL ? 'Tool / equipment' : 'Materials for the job'}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ) : null}
                 {!people.includes(owner) ? (
                   <Text style={s.warn}>
                     {owner} is no longer on this visit - pick who carries this item.
@@ -235,7 +271,7 @@ export function PassengersItemsSection({
                   <TextInput
                     value={it.item}
                     onChangeText={(v) => updateItem(it.key, { item: v })}
-                    placeholder="Item, e.g. Laptop"
+                    placeholder={itemKinds ? 'Item, e.g. Drill or Cement bags' : 'Item, e.g. Laptop'}
                     placeholderTextColor={COLORS.textMuted}
                     editable={!busy}
                     style={[s.input, s.flex]}
@@ -268,7 +304,14 @@ export function PassengersItemsSection({
             onPress={() =>
               onItemsChange([
                 ...items,
-                { key: newKey('i'), carried_by: '', item: '', qty: '1', serial_notes: '' },
+                {
+                  key: newKey('i'),
+                  carried_by: '',
+                  item: '',
+                  qty: '1',
+                  serial_notes: '',
+                  ...(itemKinds ? { item_kind: ITEM_KIND_TOOL } : {}),
+                },
               ])
             }
           />
