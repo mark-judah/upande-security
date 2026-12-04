@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FormInput } from '@/components/forms/FormInput';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { HostSearchField } from '@/components/forms/HostSearchField';
+import { PurposeField } from '@/components/forms/PurposeField';
 import { formatKenyanPlate } from '@/lib/utils/plate';
 import { TRANSPORT_MODES } from '@/constants/transportModes';
 import { otherVisitIcon } from '@/constants/visitorTypes';
@@ -267,15 +268,7 @@ export function VisitorForm({
         control={control}
         name="customer_details"
         render={({ field: { onChange, value, onBlur } }) => (
-          <FormInput
-            label="Purpose"
-            value={value ?? ''}
-            onChangeText={onChange}
-            onBlur={onBlur}
-            multiline
-            numberOfLines={2}
-            style={{ minHeight: 54, textAlignVertical: 'top' }}
-          />
+          <PurposeField value={value ?? ''} onChange={onChange} onBlur={onBlur} />
         )}
       />
     </View>

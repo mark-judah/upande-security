@@ -7,6 +7,7 @@ import { Screen } from '@/src/core/ui/Screen';
 import { Alert } from '@/src/core/ui/Card';
 import { Button } from '@/src/core/ui/Button';
 import { LabeledInput } from '@/src/core/ui/LabeledInput';
+import { PurposeField } from '@/components/forms/PurposeField';
 import { Segmented } from '@/src/core/ui/Segmented';
 import { useHostBookVisit } from '@/lib/hooks/useMyVisits';
 import { useFeedback } from '@/lib/hooks/useFeedback';
@@ -107,13 +108,7 @@ export default function VisitNewScreen() {
         />
       ) : null}
 
-      <LabeledInput
-        label="Purpose"
-        value={purpose}
-        onChangeText={setPurpose}
-        placeholder="e.g. Supplier meeting"
-        multiline
-      />
+      <PurposeField value={purpose} onChange={setPurpose} />
       <LabeledInput label="Company / organisation" value={organization} onChangeText={setOrganization} />
       <LabeledInput label="ID number (optional)" value={idNumber} onChangeText={setIdNumber} />
 

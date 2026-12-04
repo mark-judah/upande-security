@@ -332,6 +332,8 @@ export type SessionInfo = {
   /** On-duty location between patrols. Absent on servers that can't store
    *  it apart from patrol work - the app then never starts it. */
   on_duty_tracking?: { enabled: boolean; interval_minutes: number } | null;
+  /** Security Ops Settings > Visit Purposes; empty or absent = free text. */
+  visit_purposes?: string[];
   employee:
     | {
         name?: string;
@@ -2183,6 +2185,10 @@ export const api = {
     call<CustomerSearchHit[]>('search_customers', { query }),
   bookCustomerAppointment: (input: BookCustomerAppointmentInput) =>
     call<BookCustomerAppointmentResult>('book_customer_appointment', input),
+  // Visit purposes from a site's stopgap Server Script (until its server sends
+  // visit_purposes with the session). Sites without it: the call fails, and
+  // Purpose stays free text.
+  visitPurposes: () => call<string[]>('visit_purposes'),
   // My Visitors (host's own view) - upande_security.api.visit_review.
   myVisits: () => call<MyVisitsResult>('upande_security.api.visit_review.my_visits'),
   reviewVisit: (input: ReviewVisitInput) =>
