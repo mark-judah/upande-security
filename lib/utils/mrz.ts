@@ -2,17 +2,16 @@ import type { ParsedIdCard } from './idCard';
 
 /**
  * TD1-format MRZ parser (ICAO 9303) — the 3-line × 30-character machine
- * readable zone printed on national ID cards (Kenya's newer "Maisha Namba"
- * generation included), as opposed to TD3 (2×44, passports).
+ * readable zone printed on national ID cards (Kenya's "Maisha Namba" and the
+ * older second-generation card both), as opposed to TD3 (2×44, passports).
  *
  * Why this is worth having alongside the existing full-text regex parser in
  * idCard.ts: an MRZ is a fixed-width field layout with check digits baked
  * in, so once three MRZ-shaped lines are found, extraction is instant and
  * — critically — verifiable. idCard.ts's regex heuristics are a best-effort
  * guess with no way to confirm they picked the right line; a passing MRZ
- * check digit means the read is *known* correct, not just plausible. The
- * classic (older) Kenyan ID has no MRZ at all, so this is additive, not a
- * replacement — parseIdOrMrz() below tries this first and only falls back
+ * check digit means the read is *known* correct, not just plausible. This is
+ * additive, not a replacement — callers try this first and only fall back
  * to the old parser when no valid MRZ is present.
  */
 
@@ -117,9 +116,8 @@ export function parseMrz(rawText: string): MrzResult | null {
   const birthDateCheck = l2[6];
   const expiryDateRaw = l2.slice(8, 14);
   const expiryDateCheck = l2[14];
-  const compositeCheck = l2[29];
 
-  if (![docNumberCheck, birthDateCheck, expiryDateCheck, compositeCheck].every(isCheckDigitChar)) {
+  if (![docNumberCheck, birthDateCheck, expiryDateCheck].every(isCheckDigitChar)) {
     return null; // OCR garbled a check-digit position — can't validate, don't guess
   }
 
@@ -127,33 +125,23 @@ export function parseMrz(rawText: string): MrzResult | null {
   const birthDateOk = checkDigit(birthDateRaw) === Number(birthDateCheck);
   const expiryDateOk = checkDigit(expiryDateRaw) === Number(expiryDateCheck);
 
-  // ICAO 9303 TD1: line 1 positions 6-30 (document number, its check digit
-  // and the optional data), line 2 positions 1-7, 9-15 and 19-29.
-  const compositeData =
-    l1.slice(5, 30) + l2.slice(0, 7) + l2.slice(8, 15) + l2.slice(18, 29);
-  const compositeOk = checkDigit(compositeData) === Number(compositeCheck);
-
   // The document number, birth and expiry digits must pass - any single wrong
-  // digit means a misread. The composite digit also covers line 1's optional
-  // data, so it decides whether that area can be trusted (below).
+  // digit means a misread.
   if (!(docNumberOk && birthDateOk && expiryDateOk)) return null;
 
   let personalId: string | undefined;
   const issuer = l1.slice(2, 5);
-  if (ID_IN_DOC_NUMBER.includes(issuer) || OPTIONAL_ID_COUNTRIES.includes(issuer)) {
+  if (issuer === OLD_KENYAN) {
     // Kenya: a failed composite means part of the read is wrong - reject it
-    // rather than trust the rest. It is also a second, independent check on
-    // the ID number.
-    if (!compositeOk) return null;
-  }
-  if (ID_IN_DOC_NUMBER.includes(issuer)) {
+    // rather than trust the rest. It is also a second check on the ID number.
+    const old = oldKenyanId(l2);
+    if (!old) return null;
+    personalId = old;
+  } else if (ID_IN_DOC_NUMBER.includes(issuer)) {
+    if (!compositeOk(l1, l2)) return null;
     // Digits only: the document check digit misses some multi-character misreads.
     if (!/^\d{7,9}$/.test(docNumber)) return null;
     personalId = docNumber;
-  } else if (OPTIONAL_ID_COUNTRIES.includes(issuer)) {
-    const found = kenyanIdNumber(l1.slice(15, 30));
-    if (found === false) return null;
-    personalId = found;
   }
 
   return {
@@ -163,25 +151,35 @@ export function parseMrz(rawText: string): MrzResult | null {
   };
 }
 
-// Where the personal ID number sits on Kenyan cards. Maisha card (KEN,
-// checked against a real card): the document number IS the ID number, and
-// line 1's optional data holds short unrelated groups ('<301<4712').
-// Older card (KYA, not yet checked against a real one): a card serial in the
-// document-number field, the ID number in line 1's optional data.
+// Where the personal ID number sits on Kenyan cards. Maisha card (KEN): the
+// document number IS the ID number, and line 1's optional data holds short
+// unrelated groups ('<301<4712').
 const ID_IN_DOC_NUMBER = ['KEN'];
-const OPTIONAL_ID_COUNTRIES = ['KYA'];
 
-/** The ID number in line 1's optional data: 6-9 digits between fillers.
- * false when an ID-like group is malformed (a letter in it, or too many
- * digits) - a misread the composite digit misses about 1 time in 10. */
-function kenyanIdNumber(optional: string): string | undefined | false {
-  let found: string | undefined;
-  for (const group of optional.split('<').filter(Boolean)) {
-    if ((group.match(/\d/g) || []).length < 6) continue;
-    if (!/^\d{6,9}$/.test(group)) return false;
-    found = found ?? group;
-  }
-  return found;
+// Older (second generation) card, KYA - checked against a real card:
+//   IDKYA2468942368<<4021<<<<<4732   card serial 246894236 + its check digit
+//   7204151M1802083<B011031458F<<5   ID number 11031458, zero-padded to 9
+//   GILBERT<OUMA<MAKOKHA<<<<<<<<<<   names in order, no '<<' surname break
+// Line 2 has no nationality, and its last digit checks line 2 alone
+// (positions 1-29), not ICAO's line 1 + line 2 composite.
+export const OLD_KENYAN = 'KYA';
+
+/** ICAO 9303 TD1 composite: line 1 positions 6-30, line 2 positions 1-7,
+ * 9-15 and 19-29. */
+function compositeOk(l1: string, l2: string): boolean {
+  const data = l1.slice(5, 30) + l2.slice(0, 7) + l2.slice(8, 15) + l2.slice(18, 29);
+  return /\d/.test(l2[29]) && checkDigit(data) === Number(l2[29]);
+}
+
+/** The ID number on an old card's line 2 ('<B011031458F'), once line 2's own
+ * check digit passes; undefined otherwise. The recognizer can read the B as
+ * an 8, which the check digit then catches - so an 8 there is read as B. */
+function oldKenyanId(l2: string): string | undefined {
+  const fixed = l2[16] === '8' ? l2.slice(0, 16) + 'B' + l2.slice(17) : l2;
+  if (!/\d/.test(fixed[29]) || checkDigit(fixed.slice(0, 29)) !== Number(fixed[29])) return undefined;
+  const m = /^<[A-Z](\d{9})/.exec(fixed.slice(15, 26));
+  const id = m?.[1].replace(/^0+/, '');
+  return id && id.length >= 6 ? id : undefined;
 }
 
 /** Why an MRZ the scanner saw was not accepted - for the scan screen. */
@@ -194,12 +192,12 @@ export function mrzRejectionReason(raw: string): string | null {
   if (checkDigit(l2.slice(0, 6)) !== Number(l2[6])) return 'Birth date check digit failed';
   if (checkDigit(l2.slice(8, 14)) !== Number(l2[14])) return 'Expiry date check digit failed';
   const issuer = l1.slice(2, 5);
-  if (ID_IN_DOC_NUMBER.includes(issuer) || OPTIONAL_ID_COUNTRIES.includes(issuer)) {
-    const composite = l1.slice(5, 30) + l2.slice(0, 7) + l2.slice(8, 15) + l2.slice(18, 29);
-    const badId = ID_IN_DOC_NUMBER.includes(issuer)
-      ? !/^\d{7,9}$/.test(l1.slice(5, 14).replace(/</g, ''))
-      : kenyanIdNumber(l1.slice(15, 30)) === false;
-    if (checkDigit(composite) !== Number(l2[29]) || badId) return 'ID number did not read clearly';
+  if (issuer === OLD_KENYAN) {
+    if (!oldKenyanId(l2)) return 'ID number did not read clearly';
+  } else if (ID_IN_DOC_NUMBER.includes(issuer)) {
+    if (!compositeOk(l1, l2) || !/^\d{7,9}$/.test(l1.slice(5, 14).replace(/</g, ''))) {
+      return 'ID number did not read clearly';
+    }
   }
   return null;
 }

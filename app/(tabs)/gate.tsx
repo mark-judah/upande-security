@@ -634,7 +634,10 @@ export default function GateTab() {
       setPendingScannedIdCard(null);
       if (name) setValue('customer_name', name);
       if (idNumber) setValue('id_ref', idNumber);
-      if (name || idNumber) {
+      if (idNumber && !name) {
+        // Older ID cards: the number reads, the name line does not (lib/mrz/engine.ts).
+        feedback.success('ID number scanned — type the name');
+      } else if (name || idNumber) {
         feedback.success('Scanned — please confirm details');
       } else {
         feedback.warning('Could not read the ID card — enter details manually');
