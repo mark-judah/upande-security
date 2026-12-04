@@ -566,6 +566,7 @@ export default function GateTab() {
     passengers?: number;
     transportMode: string;
     scopeOfWork?: string;
+    purpose?: string;
     expectedExit?: string;
     personnel?: ContractorPersonnelInput[];
     items?: VisitCarriedItem[];
@@ -584,6 +585,7 @@ export default function GateTab() {
         passengers: input.passengers,
         transport_mode: input.transportMode,
         scope_of_work: input.scopeOfWork,
+        purpose: input.purpose,
         expected_exit: input.expectedExit,
         personnel: input.personnel,
       });

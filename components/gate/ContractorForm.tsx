@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PurposeField } from '@/components/forms/PurposeField';
 import { View, Text, TouchableOpacity, TextInput, Platform, ActivityIndicator } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -60,6 +61,7 @@ type Props = {
     passengers?: number;
     transportMode: ContractorTransportMode;
     scopeOfWork?: string;
+    purpose?: string;
     expectedExit?: string;
     personnel?: ContractorPersonnelInput[];
     items?: VisitCarriedItem[];
@@ -79,6 +81,7 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
   const [hostName, setHostName] = useState<string | null>(null);
   const [transportMode, setTransportMode] = useState<ContractorTransportMode>('On Foot');
   const [scopeOfWork, setScopeOfWork] = useState('');
+  const [purpose, setPurpose] = useState('');
   const [expectedExit, setExpectedExit] = useState<Date | null>(null);
   const [showExitPicker, setShowExitPicker] = useState(false);
   const [exitPickerMode, setExitPickerMode] = useState<'date' | 'time'>('date');
@@ -174,6 +177,7 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
       passengers: showFullVehicleFields && raw && Number.isFinite(num) && num >= 0 ? num : undefined,
       transportMode,
       scopeOfWork: scopeOfWork.trim() || undefined,
+      purpose: purpose.trim() || undefined,
       expectedExit: expectedExit ? toFrappeDateTime(expectedExit) : undefined,
       personnel: validPersonnel.length > 0 ? validPersonnel : undefined,
       items: showItems ? toItemPayload(itemDrafts) : undefined,
@@ -319,6 +323,10 @@ export function ContractorForm({ result, onNotify, busy, showItems, needsApprova
       ) : null}
 
       <View style={{ marginTop: 14 }}>
+        <PurposeField value={purpose} onChange={setPurpose} editable={!busy} />
+      </View>
+
+      <View style={{ marginTop: 4 }}>
         <Text style={{ fontSize: fontSize.xs, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 6 }}>
           Scope of Work
         </Text>

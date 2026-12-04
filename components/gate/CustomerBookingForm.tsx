@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PurposeField } from '@/components/forms/PurposeField';
 import { View, Text, TextInput, TouchableOpacity, Platform, ActivityIndicator } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
@@ -341,32 +342,7 @@ export function CustomerBookingForm() {
         ) : null}
       </View>
 
-      <View style={{ marginBottom: spacing.md }}>
-        <Text style={{ fontSize: fontSize.xs, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 6 }}>
-          Purpose
-        </Text>
-        <TextInput
-          value={purpose}
-          onChangeText={setPurpose}
-          placeholder="e.g. Quarterly account review with the sales team"
-          placeholderTextColor={COLORS.textMuted}
-          multiline
-          numberOfLines={3}
-          editable={!book.isPending}
-          style={{
-            borderWidth: 1,
-            borderColor: COLORS.border,
-            borderRadius: borderRadius.md,
-            backgroundColor: COLORS.surface,
-            paddingHorizontal: spacing.md,
-            paddingVertical: 10,
-            fontSize: 14,
-            color: COLORS.text,
-            minHeight: 70,
-            textAlignVertical: 'top',
-          }}
-        />
-      </View>
+      <PurposeField value={purpose} onChange={setPurpose} editable={!book.isPending} />
 
       <TouchableOpacity
         onPress={onSubmit}

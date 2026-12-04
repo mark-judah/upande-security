@@ -1297,6 +1297,8 @@ export type VerifyReceivingInput = {
   gate?: string;
   /** What the supplier brings in that is not part of the delivery (feature_carried_items). */
   items?: VisitCarriedItem[];
+  /** Purpose of the visit (Security Ops Settings > Visit Purposes); older servers ignore it. */
+  purpose?: string;
 };
 export type VerifyReceivingResult = {
   name: string;

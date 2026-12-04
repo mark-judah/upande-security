@@ -104,6 +104,7 @@ export function ReceivingGatePanel() {
     driverName: string,
     remarks: string,
     items: VisitCarriedItem[],
+    purpose: string,
   ) {
     if (!found) return;
     try {
@@ -116,6 +117,7 @@ export function ReceivingGatePanel() {
           remarks: remarks || undefined,
           gate: gate ?? undefined,
           items: items.length ? items : undefined,
+          purpose: purpose || undefined,
         },
         context: {
           purchase_order: found.purchase_order,

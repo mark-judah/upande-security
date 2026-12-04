@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PurposeField } from '@/components/forms/PurposeField';
 import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReceivingSearchHit, GateVerificationStatus, VisitCarriedItem } from '@/lib/services/api';
@@ -15,6 +16,7 @@ type Props = {
     driverName: string,
     remarks: string,
     items: VisitCarriedItem[],
+    purpose: string,
   ) => void;
   busy?: boolean;
   onReset: () => void;
@@ -38,6 +40,7 @@ export function ReceivingResultCard({ result, onDecide, busy, onReset }: Props) 
   const [vehicleNo, setVehicleNo] = useState('');
   const [driverName, setDriverName] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [purpose, setPurpose] = useState('');
   // Supplier's own goods coming in that are not part of this delivery
   // (other customers' orders, tools) - checked again when the truck leaves.
   const [itemDrafts, setItemDrafts] = useState<ItemDraft[]>([]);
@@ -50,7 +53,7 @@ export function ReceivingResultCard({ result, onDecide, busy, onReset }: Props) 
     if (!action || !canSubmit) return;
     // A rejected truck never enters, so it has nothing to declare.
     const items = action === 'Verified' && itemsEnabled ? toItemPayload(itemDrafts) : [];
-    onDecide(action, vehicleNo.trim(), driverName.trim(), remarks.trim(), items);
+    onDecide(action, vehicleNo.trim(), driverName.trim(), remarks.trim(), items, purpose.trim());
   }
 
   return (
@@ -261,6 +264,10 @@ export function ReceivingResultCard({ result, onDecide, busy, onReset }: Props) 
             REJECT
           </Text>
         </TouchableOpacity>
+      </View>
+
+      <View style={{ marginTop: spacing.md }}>
+        <PurposeField value={purpose} onChange={setPurpose} editable={!busy} />
       </View>
 
       {remarksRequired ? (
