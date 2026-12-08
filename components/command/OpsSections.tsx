@@ -83,52 +83,49 @@ const sevTone = (s?: string): PillTone =>
 
 // ── Gate ────────────────────────────────────────────────────────────────────
 
-const GATE_VIEWS = [
+const VISIT_VIEWS = [
   { value: 'on_site', label: 'On site now' },
   { value: 'expected', label: 'Expected' },
   { value: 'left', label: 'Left' },
   { value: 'review', label: 'Awaiting host' },
-  { value: 'staff', label: 'Staff' },
-  { value: 'receiving', label: 'Deliveries' },
-  { value: 'dispatch', label: 'Dispatch' },
-  { value: 'vehicles', label: 'Company vehicles' },
 ] as const;
-type GateView = (typeof GATE_VIEWS)[number]['value'];
-const VISIT_VIEWS: GateView[] = ['on_site', 'expected', 'left', 'review'];
+type GateView = OpsBucket;
 
+/** Visitors, contractors, Other Visits and customers: who is on site, due, gone. */
 export function GateSection({ scope }: SectionProps) {
   const [view, setView] = useState<GateView>('on_site');
-  const isVisit = VISIT_VIEWS.includes(view);
   const { limit, more } = useLimit([view, JSON.stringify(scope)]);
   const visits = useQuery({
     queryKey: ['ops', 'visits', view, scope, limit],
-    queryFn: () => api.opsVisitorBoard(view as OpsBucket, { ...scope, page_length: limit }),
-    enabled: isVisit,
+    queryFn: () => api.opsVisitorBoard(view, { ...scope, page_length: limit }),
     refetchInterval: 60_000,
   });
-  // Counts for the visit chips stay visible while a log view is open.
-  const counts = useQuery({
-    queryKey: ['ops', 'visit-counts', scope],
-    queryFn: () => api.opsVisitorBoard('on_site', { ...scope, page_length: 1 }),
-    refetchInterval: 60_000,
-  });
-  const c = (visits.data ?? counts.data)?.counts;
-  const options = GATE_VIEWS.map((v) => ({
-    value: v.value,
-    label: v.label,
-    count: c && VISIT_VIEWS.includes(v.value) ? c[v.value as OpsBucket] : undefined,
-  }));
-
+  const c = visits.data?.counts;
+  const options = VISIT_VIEWS.map((v) => ({ value: v.value, label: v.label, count: c?.[v.value] }));
   return (
     <View>
       <ChipRow options={options} value={view} onChange={(v) => setView(v as GateView)} />
-      {isVisit ? (
-        <VisitList view={view} loading={visits.isLoading} error={visits.error} rows={visits.data?.rows ?? []} total={visits.data?.total ?? 0} onMore={more} />
-      ) : view === 'staff' ? (
-        <StaffList scope={scope} />
-      ) : (
-        <GateLogList kind={view as OpsGateLogKind} scope={scope} />
-      )}
+      <VisitList view={view} loading={visits.isLoading} error={visits.error} rows={visits.data?.rows ?? []} total={visits.data?.total ?? 0} onMore={more} />
+    </View>
+  );
+}
+
+const ACCESS_VIEWS = [
+  { value: 'staff', label: 'Staff movement' },
+  { value: 'vehicles', label: 'Company vehicles' },
+  { value: 'receiving', label: 'Deliveries in' },
+  { value: 'dispatch', label: 'Dispatch out' },
+] as const;
+type AccessView = (typeof ACCESS_VIEWS)[number]['value'];
+
+/** Access control: staff (and staff vehicles) in and out, company vehicle
+ *  legs, goods received and dispatched at the gate. */
+export function AccessSection({ scope }: SectionProps) {
+  const [view, setView] = useState<AccessView>('staff');
+  return (
+    <View>
+      <ChipRow options={[...ACCESS_VIEWS]} value={view} onChange={(v) => setView(v as AccessView)} wrap />
+      {view === 'staff' ? <StaffList scope={scope} /> : <GateLogList kind={view} scope={scope} />}
     </View>
   );
 }

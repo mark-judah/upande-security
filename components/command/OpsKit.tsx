@@ -11,24 +11,29 @@ export function ChipRow({
   options,
   value,
   onChange,
+  wrap,
 }: {
   options: ChipOption[];
   value: string;
   onChange: (v: string) => void;
+  /** Lay the chips out over several lines instead of one sideways-scrolling row. */
+  wrap?: boolean;
 }) {
+  const chips = options.map((o) => {
+    const on = o.value === value;
+    return (
+      <Pressable key={o.value} onPress={() => onChange(o.value)} style={[k.chip, on && k.chipOn, wrap && { marginBottom: 6 }]}>
+        <Text style={[k.chipText, on && k.chipTextOn]}>
+          {o.label}
+          {o.count !== undefined ? `  ${o.count}` : ''}
+        </Text>
+      </Pressable>
+    );
+  });
+  if (wrap) return <View style={k.chipWrap}>{chips}</View>;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={k.chipRow} contentContainerStyle={{ paddingRight: spacing.md }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable key={o.value} onPress={() => onChange(o.value)} style={[k.chip, on && k.chipOn]}>
-            <Text style={[k.chipText, on && k.chipTextOn]}>
-              {o.label}
-              {o.count !== undefined ? `  ${o.count}` : ''}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {chips}
     </ScrollView>
   );
 }
@@ -218,6 +223,7 @@ export const kitStyles = StyleSheet.create({
 
 const k = StyleSheet.create({
   chipRow: { flexGrow: 0, marginBottom: spacing.sm },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.xs },
   chip: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs + 2,

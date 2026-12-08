@@ -6,13 +6,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Screen } from '@/src/core/ui/Screen';
 import { api, type OpsScope } from '@/lib/services/api';
 import { ChipRow } from '@/components/command/OpsKit';
-import { AlertsSection, BadgesSection, GateSection, IncidentsSection, ItemsSection } from '@/components/command/OpsSections';
+import { AccessSection, AlertsSection, BadgesSection, GateSection, IncidentsSection, ItemsSection } from '@/components/command/OpsSections';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 /**
  * Operations - every security transaction in one place for Command Center
- * users: the gate (visits on site / expected / left, staff movements,
- * deliveries, dispatch, company vehicles), incidents, access alerts and the
+ * users: visitors (on site / expected / left), access control (staff
+ * movements, company vehicles, deliveries, dispatch), incidents, access alerts and the
  * watchlist, badges and stickers, and items carried through the gate - with
  * the actions on each (check in/out, update an incident, close a watchlist
  * entry, mark a badge or sticker, settle an item).
@@ -22,7 +22,7 @@ import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/
  * may see and do; a section someone has no access to shows its own error.
  */
 
-type Section = 'gate' | 'incidents' | 'alerts' | 'badges' | 'items';
+type Section = 'gate' | 'access' | 'incidents' | 'alerts' | 'badges' | 'items';
 type Period = 'today' | '7d' | '30d';
 
 const PERIODS: { value: Period; label: string; days: number }[] = [
@@ -42,7 +42,8 @@ export default function OperationsScreen() {
   const sections = useMemo(
     () =>
       [
-        { value: 'gate', label: 'Gate' },
+        { value: 'gate', label: 'Visitors' },
+        { value: 'access', label: 'Access control' },
         { value: 'incidents', label: 'Incidents' },
         { value: 'alerts', label: canWatchlist ? 'Alerts & watchlist' : 'Alerts' },
         { value: 'badges', label: showStickers ? 'Badges & stickers' : 'Badges' },
@@ -81,7 +82,7 @@ export default function OperationsScreen() {
         await qc.invalidateQueries({ queryKey: ['ops'] });
       }}
     >
-      <ChipRow options={sections} value={section} onChange={(v) => setSection(v as Section)} />
+      <ChipRow options={sections} value={section} onChange={(v) => setSection(v as Section)} wrap />
 
       <View style={s.filters}>
         <ChipRow options={PERIODS} value={period} onChange={(v) => setPeriod(v as Period)} />
@@ -107,6 +108,7 @@ export default function OperationsScreen() {
       </View>
 
       {section === 'gate' ? <GateSection scope={scope} /> : null}
+      {section === 'access' ? <AccessSection scope={scope} /> : null}
       {section === 'incidents' ? <IncidentsSection scope={scope} /> : null}
       {section === 'alerts' ? <AlertsSection scope={scope} canWatchlist={canWatchlist} /> : null}
       {section === 'badges' ? <BadgesSection scope={scope} showStickers={showStickers} /> : null}
