@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
-import { useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
+import { useCanReviewHandovers, useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
 import { api } from '@/lib/services/api';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
@@ -21,7 +21,8 @@ const ENTRIES: {
     | '/command-center-patrol-map'
     | '/command-center-settings'
     | '/command-center-corrections'
-    | '/command-center-cctv';
+    | '/command-center-cctv'
+    | '/command-center-handovers';
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   hint: string;
@@ -55,6 +56,13 @@ const ENTRIES: {
     hint: "Every guard's patrol track for the period; tap a guard to zoom",
   },
   {
+    key: 'handovers',
+    route: '/command-center-handovers',
+    icon: 'swap-horizontal-outline',
+    title: 'Shift Handovers',
+    hint: 'Who handed over to whom, disputes, and the farms\' Occurrence Book',
+  },
+  {
     key: 'cctv',
     route: '/command-center-cctv',
     icon: 'videocam-outline',
@@ -84,8 +92,12 @@ export default function CommandCenterScreen() {
   const correctionsEnabled = useFeatureFlagOn('feature_gate_record_corrections');
   // CCTV only for people the ERP has made CCTV Viewers (cctv/tokens.py my_access).
   const cctv = useQuery({ queryKey: ['cctv-access'], queryFn: () => api.cctvAccess(), staleTime: 60_000, retry: false });
+  const canReviewHandovers = useCanReviewHandovers();
   const entries = ENTRIES.filter(
-    (e) => (e.key !== 'corrections' || correctionsEnabled) && (e.key !== 'cctv' || Boolean(cctv.data?.enabled)),
+    (e) =>
+      (e.key !== 'corrections' || correctionsEnabled) &&
+      (e.key !== 'cctv' || Boolean(cctv.data?.enabled)) &&
+      (e.key !== 'handovers' || canReviewHandovers),
   );
   return (
     <Screen title="Command Center">

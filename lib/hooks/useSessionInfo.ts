@@ -60,3 +60,20 @@ export function useCanTracePipeline(): boolean {
   const enabled = data?.features?.feature_pipeline_trace === true;
   return enabled && (data?.roles ?? []).some((r) => PIPELINE_TRACER_ROLES.includes(r));
 }
+
+/** Occurrence Book & shift handover: only where the server has it and it is
+ *  switched on (feature_occurrence_book). */
+export function useOccurrenceBookOn(): boolean {
+  const { data } = useSessionInfo();
+  return data?.features?.feature_occurrence_book === true;
+}
+
+/** Reviewing handovers (Command Center board) is for Security Heads and
+ *  System Managers - mirrors REVIEW_ROLES in api/occurrence_book.py. */
+export function useCanReviewHandovers(): boolean {
+  const { data } = useSessionInfo();
+  return (
+    data?.features?.feature_occurrence_book === true &&
+    (data?.roles ?? []).some((r) => r === 'Security Head' || r === 'System Manager')
+  );
+}

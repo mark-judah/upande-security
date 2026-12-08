@@ -43,6 +43,69 @@ async function call<T>(method: string, body: object = {}): Promise<T> {
 
 // --- Types ---
 
+// --- Occurrence Book & shift handover (api/occurrence_book.py) ---
+export type ObEntry = {
+  name: string;
+  ob_number: number;
+  entry_time: string;
+  category: string;
+  details: string;
+  farm: string;
+  post: string;
+  guard_name: string;
+  photo: string;
+  incident: string;
+  correction_of: string;
+  handover: string;
+};
+export type ObList = { farm: string | null; categories?: string[]; entries: ObEntry[] };
+export type HandoverItem = {
+  item: string;
+  expected_qty: number;
+  qty: number;
+  condition: 'Good' | 'Needs Attention' | 'Missing';
+  received?: boolean;
+  remark: string;
+};
+export type HandoverSummary = {
+  visitors_inside: { name: string; visitor: string }[];
+  still_inside: number;
+  vehicles_inside: string[];
+  incidents: { name: string; what: string; severity: string; status: string }[];
+  checkpoint_scans: number;
+  ob_entries: number;
+};
+export type Handover = {
+  name: string;
+  status: 'Pending' | 'Accepted' | 'Disputed' | 'Cancelled';
+  farm: string;
+  post: string;
+  handed_over_at: string | null;
+  responded_at: string | null;
+  outgoing_name: string;
+  incoming_name: string;
+  notes: string;
+  summary: string;
+  response_note: string;
+  items?: HandoverItem[];
+  summary_data?: HandoverSummary | null;
+  shift_start?: string | null;
+  shift_end?: string | null;
+};
+export type HandoverCandidate = { user: string; name: string; shift: string; post: string; starts: string; same_post: boolean };
+export type HandoverPrep = {
+  farm: string;
+  post: string;
+  shift: string | null;
+  shift_start: string;
+  shift_end: string | null;
+  equipment: { item: string; expected_qty: number }[];
+  summary: HandoverSummary;
+  entries: ObEntry[];
+  candidates: HandoverCandidate[];
+  pending: Handover | null;
+};
+
 // --- CCTV (Command Center > CCTV) ---
 // Who may watch is set per user in the ERP (CCTV Viewer); the server decides
 // every camera and every stream, the app only shows what it is given.
@@ -107,6 +170,8 @@ export type SecurityFeatureFlags = {
   feature_vehicle_trip_details?: boolean;
   /** Off by default. Command Center > Correct Gate Records. */
   feature_gate_record_corrections?: boolean;
+  /** Occurrence Book & shift handover; absent on servers without it. */
+  feature_occurrence_book?: boolean;
   feature_gate_dispatch: boolean;
   feature_gate_receiving: boolean;
   feature_vehicle_stickers: boolean;
@@ -2444,6 +2509,22 @@ export const api = {
     ),
   hostBookVisit: (input: HostBookVisitInput) =>
     call<HostBookVisitResult>('upande_security.api.visit_review.host_book_visit', input),
+
+  // Occurrence Book & shift handover. Guards act on their own post; the
+  // server scopes everything (api/occurrence_book.py).
+  obList: (input: { farm?: string; date?: string; hours?: number } = {}) => call<ObList>('upande_security.api.occurrence_book.list_entries', input),
+  obAdd: (input: { category: string; details: string; correction_of?: string; incident?: string }) =>
+    call<ObEntry>('upande_security.api.occurrence_book.add_entry', input),
+  handoverPrepare: () => call<HandoverPrep>('upande_security.api.occurrence_book.prepare_handover'),
+  handoverSubmit: (incoming_user: string, items: HandoverItem[], notes: string) =>
+    call<Handover>('upande_security.api.occurrence_book.submit_handover', { incoming_user, items: JSON.stringify(items), notes }),
+  handoverCancel: (name: string) => call<Handover>('upande_security.api.occurrence_book.cancel_handover', { name }),
+  handoverMine: () => call<{ to_take_over: Handover[]; mine: Handover[] }>('upande_security.api.occurrence_book.my_handovers'),
+  handoverGet: (name: string) => call<Handover>('upande_security.api.occurrence_book.get_handover', { name }),
+  handoverRespond: (name: string, accept: boolean, items: { item: string; received: boolean; remark?: string }[], note: string) =>
+    call<Handover>('upande_security.api.occurrence_book.respond_handover', { name, accept: accept ? 1 : 0, items: JSON.stringify(items), note }),
+  handoverBoard: (input: { farm?: string; date?: string; status?: string } = {}) =>
+    call<Handover[]>('upande_security.api.occurrence_book.handover_board', input),
 
   // Command Center — CCTV. Server-side checks on every call (cctv/tokens.py).
   cctvAccess: () => call<CctvAccess>('upande_security.cctv.tokens.my_access'),

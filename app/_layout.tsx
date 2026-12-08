@@ -31,7 +31,12 @@ import { useNearbyGuardAlerts } from '@/lib/hooks/useNearbyGuardAlerts';
 import { useLocationPing } from '@/lib/hooks/useLocationPing';
 import { useAppVersionReporting } from '@/lib/hooks/useAppVersionReporting';
 import { useIsApprover } from '@/lib/hooks/usePendingApprovals';
-import { useCanTracePipeline, useFeatureFlag, useHasCommandCenterAccess } from '@/lib/hooks/useSessionInfo';
+import {
+  useCanTracePipeline,
+  useFeatureFlag,
+  useHasCommandCenterAccess,
+  useOccurrenceBookOn,
+} from '@/lib/hooks/useSessionInfo';
 import { useDutyTracking } from '@/lib/hooks/useDutyTracking';
 import '@/lib/services/patrolTracking';
 import { MobileKitProvider } from '@upande/mobile-kit';
@@ -73,6 +78,13 @@ const PIPELINE_DRAWER_ITEM: DrawerItem = {
   label: 'Pipeline Trace',
   route: 'pipeline-trace',
   icon: 'water-outline',
+};
+
+// The guards' running log and end-of-shift handover (api/occurrence_book.py).
+const OCCURRENCE_BOOK_DRAWER_ITEM: DrawerItem = {
+  label: 'Occurrence Book',
+  route: 'occurrence-book',
+  icon: 'book-outline',
 };
 
 const COMMAND_CENTER_DRAWER_ITEM: DrawerItem = {
@@ -232,6 +244,10 @@ export default function RootLayout() {
                   <Stack.Screen name="command-center-settings" />
                   <Stack.Screen name="command-center-corrections" />
                   <Stack.Screen name="command-center-cctv" />
+                  <Stack.Screen name="command-center-handovers" />
+                  <Stack.Screen name="occurrence-book" />
+                  <Stack.Screen name="handover" />
+                  <Stack.Screen name="handover-view" />
                 </Stack>
               </AppDrawerItems>
             </QueryClientProvider>
@@ -266,8 +282,12 @@ function AppDrawerItems({
   const canTracePipeline = useCanTracePipeline();
   const isHost = useIsHost();
   const approvalWorkflowEnabled = useFeatureFlag('feature_visitor_approval_workflow');
+  const occurrenceBookOn = useOccurrenceBookOn();
   let drawerItems =
     isApprover && approvalWorkflowEnabled ? [...DRAWER_ITEMS, APPROVALS_DRAWER_ITEM] : DRAWER_ITEMS;
+  if (occurrenceBookOn) {
+    drawerItems = [...drawerItems, OCCURRENCE_BOOK_DRAWER_ITEM];
+  }
   if (isHost) {
     drawerItems = [...drawerItems, MY_VISITORS_DRAWER_ITEM];
   }

@@ -1,5 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { handleSecurityMessagePush, isSecurityMessagePayload } from './messageAlert';
+import { handleHandoverPush, isHandoverPayload } from './handoverAlert';
 import { router } from 'expo-router';
 import { getNotifications } from './pushToken';
 import { handleIncomingVisitorApprovedPush } from './visitorApprovedAlert';
@@ -160,6 +161,12 @@ export function handleIncomingPush(content: unknown, tapped = false): void {
         if (__DEV__) console.warn('[nearbyAlert] failed to open /my-visitors:', e);
       }
     }
+    return;
+  }
+
+  // Shift handovers: arriving, refresh; a tap opens the handover.
+  if (isHandoverPayload(data)) {
+    handleHandoverPush(data, tapped);
     return;
   }
 
