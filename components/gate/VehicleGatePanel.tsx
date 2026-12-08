@@ -167,6 +167,15 @@ export function VehicleGatePanel() {
                 .join(' · ')}
             </Text>
           ) : null}
+          {verified.goods_status === 'Short' ? (
+            <Text style={{ marginTop: 6, color: COLORS.danger, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold }}>
+              Goods short - {verified.goods_note || 'something that went out did not come back'}. The Security Head has been told.
+            </Text>
+          ) : verified.goods_status === 'All Back' ? (
+            <Text style={{ marginTop: 6, color: COLORS.success, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold }}>
+              Everything that went out came back.
+            </Text>
+          ) : null}
           {verified.mileage_warning ? (
             <Text style={{ marginTop: 6, color: COLORS.warn, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold }}>
               {verified.mileage_warning}

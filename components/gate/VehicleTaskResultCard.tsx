@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type {
+  VehicleGoodsLine,
   GateVerificationStatus,
   VehicleMovementType,
   VehicleTaskChoice,
@@ -12,6 +13,7 @@ import { FormSelect } from '@/components/forms/FormSelect';
 import { HostSearchField } from '@/components/forms/HostSearchField';
 import { useFeedback } from '@/lib/hooks/useFeedback';
 import { fmtDateTime } from '@/lib/utils/date';
+import { GoodsBackChecker, GoodsEditor, goodsBackPayload, type GoodsBack } from '@/components/gate/VehicleGoods';
 import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 /** The trip details sent with the decision (servers that predate them ignore them). */
@@ -21,6 +23,9 @@ export type VehicleTrip = {
   driver?: string;
   driver_name?: string;
   mileage?: number;
+  /** JSON goods out (Exit) / in (Entry), and on Entry what came back. */
+  goods?: string;
+  goods_back?: string;
 };
 
 type Props = {
@@ -43,7 +48,14 @@ function openLeg(legs: VehicleTaskLeg[]): VehicleTaskLeg | undefined {
 const taskKey = (t: { reference_doctype: string; reference_name: string }) =>
   t.reference_doctype + '::' + t.reference_name;
 const taskLabel = (t: VehicleTaskChoice) =>
-  (t.task_description ? t.task_description + ' · ' : '') + t.reference_name;
+  (t.task_description ? t.task_description + ' · ' : '') +
+  t.reference_name +
+  (t.other_vehicle ? ` · given to ${t.other_vehicle}` : '');
+/** The goods line pre-filled for a task's implement. */
+const implementLine = (t?: VehicleTaskChoice): VehicleGoodsLine | null =>
+  t?.summary?.implement_name
+    ? { item: `Implement ${t.summary.implement_name}`, qty: 1, uom: 'pcs', comes_back: true }
+    : null;
 
 function SmallLabel({ children }: { children: string }) {
   return (
@@ -115,6 +127,24 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
   const [driverId, setDriverId] = useState<string | null>(startDriver.id ?? null);
   const [driverName, setDriverName] = useState<string>(startDriver.name ?? '');
   const [mileage, setMileage] = useState('');
+  // Goods: what leaves with it, what came back of that, what it brings in.
+  const goodsOut = result.goods_out ?? [];
+  const [outLines, setOutLines] = useState<VehicleGoodsLine[]>(() => {
+    const l = implementLine(tasks[0]);
+    return l ? [l] : [];
+  });
+  const [inLines, setInLines] = useState<VehicleGoodsLine[]>([]);
+  const [back, setBack] = useState<Record<number, GoodsBack>>({});
+
+  // A different task brings its own implement: swap the pre-filled line.
+  useEffect(() => {
+    const next = implementLine(pickedTask);
+    setOutLines((lines) => {
+      const kept = lines.filter((l) => !l.item.startsWith('Implement '));
+      return next ? [next, ...kept] : kept;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskPick]);
 
   function pickTask(key: string) {
     setTaskPick(key);
@@ -155,6 +185,12 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
       if (movement === 'Exit' && pickedTask) {
         trip.task_doctype = pickedTask.reference_doctype;
         trip.task_name = pickedTask.reference_name;
+      }
+      if (movement === 'Exit') {
+        trip.goods = JSON.stringify(outLines);
+      } else {
+        trip.goods = JSON.stringify(inLines);
+        if (openTrip && goodsOut.length) trip.goods_back = JSON.stringify(goodsBackPayload(goodsOut, back));
       }
     }
     onDecide(movement, status, remarks, trip);
@@ -213,9 +249,16 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
       ) : null}
 
       <View style={{ marginTop: spacing.sm }}>
-        <Row label="Task" value={result.reference_name} />
-        {result.task_description ? <Row label="Doing" value={result.task_description} /> : null}
-        {result.source_status ? <Row label="Status" value={result.source_status} /> : null}
+        {(() => {
+          const shown = movement === 'Exit' && pickedTask ? pickedTask : result;
+          return (
+            <>
+              <Row label="Task" value={shown.reference_name} />
+              {shown.task_description ? <Row label="Doing" value={shown.task_description} /> : null}
+              {shown.source_status ? <Row label="Status" value={shown.source_status} /> : null}
+            </>
+          );
+        })()}
       </View>
 
       {open ? (
@@ -307,6 +350,26 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
                   }}
                   iconFor={() => 'clipboard-outline'}
                 />
+                {pickedTask?.summary?.lines?.length ? (
+                  <View
+                    style={{
+                      backgroundColor: COLORS.surfaceAlt,
+                      borderRadius: borderRadius.sm,
+                      padding: 10,
+                      marginTop: spacing.sm,
+                    }}
+                  >
+                    <Text style={{ fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.text }}>
+                      {pickedTask.other_vehicle
+                        ? `Going to do ${pickedTask.other_vehicle}'s task:`
+                        : 'According to the task list it is going to:'}
+                    </Text>
+                    {pickedTask.summary.lines.map(([label, value]) => (
+                      <Row key={label} label={label} value={value} />
+                    ))}
+                  </View>
+                ) : null}
+                <Text style={hintStyle}>Not the job it is going to do? Pick the right task above.</Text>
               </View>
             ) : (
               <Row label="Task" value="No open task for this vehicle" />
@@ -314,6 +377,24 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
           ) : openTrip ? (
             <Row label="Left on" value={openTrip.task_description || openTrip.reference_name} />
           ) : null}
+
+          {movement === 'Exit' ? (
+            <>
+              <SmallLabel>Goods going out</SmallLabel>
+              <GoodsEditor lines={outLines} onChange={setOutLines} askComesBack disabled={busy} />
+            </>
+          ) : (
+            <>
+              {openTrip && goodsOut.length ? (
+                <>
+                  <SmallLabel>Goods that went out - what came back?</SmallLabel>
+                  <GoodsBackChecker out={goodsOut} back={back} onChange={setBack} disabled={busy} />
+                </>
+              ) : null}
+              <SmallLabel>Goods coming in</SmallLabel>
+              <GoodsEditor lines={inLines} onChange={setInLines} disabled={busy} />
+            </>
+          )}
 
           <SmallLabel>Driver</SmallLabel>
           <View style={{ flexDirection: 'row', gap: 6, marginBottom: spacing.sm }}>

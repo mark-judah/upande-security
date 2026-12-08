@@ -1473,6 +1473,9 @@ export type VehicleTaskSearchHit = {
   } | null;
   /** Last odometer reading at a gate, km. */
   last_mileage?: number | null;
+  /** The scanned task's summary, and what went out on the open trip. */
+  summary?: VehicleTaskSummary | null;
+  goods_out?: VehicleGoodsOut[];
   driver?: string | null;
   driver_name?: string | null;
 };
@@ -1484,7 +1487,28 @@ export type VehicleTaskChoice = {
   is_authorized: boolean;
   driver: string | null;
   driver_name: string | null;
+  /** What the task is for (gate_vehicle._task_summary); newer servers only. */
+  summary?: VehicleTaskSummary | null;
+  /** Set when the task was given to another machine at this farm. */
+  other_vehicle?: string | null;
 };
+export type VehicleTaskSummary = {
+  title: string;
+  lines: [string, string][];
+  implement: string | null;
+  implement_name: string | null;
+  work_date: string | null;
+  vehicle: string | null;
+};
+/** One line of goods on a vehicle trip (Gate Vehicle Goods). */
+export type VehicleGoodsLine = {
+  item: string;
+  qty: number;
+  uom: string;
+  comes_back: boolean;
+  remark?: string;
+};
+export type VehicleGoodsOut = { idx: number; item: string; qty: number; uom: string; comes_back: 0 | 1; remark: string | null };
 export type VehicleTaskSearchMiss = { found: false; error: string };
 export type VehicleTaskSearchResult = VehicleTaskSearchHit | VehicleTaskSearchMiss;
 
@@ -1532,6 +1556,10 @@ export type VerifyVehicleTaskInput = {
   driver_name?: string;
   /** Odometer, km - mileage out on Exit, mileage in on Entry. */
   mileage?: number;
+  /** JSON VehicleGoodsLine[]: what goes out (Exit) / comes in (Entry). */
+  goods?: string;
+  /** JSON [{idx, returned_qty, remark}]: on Entry, what came back of goods_out. */
+  goods_back?: string;
 };
 
 export type VerifyVehicleTaskResult = {
@@ -1543,6 +1571,9 @@ export type VerifyVehicleTaskResult = {
   is_authorized: boolean;
   /** Entry closed an open leg opened by an earlier Exit scan. */
   leg_complete: boolean;
+  /** Return: "All Back" / "Short" / "Not Checked" / "" (newer servers). */
+  goods_status?: string;
+  goods_note?: string;
   /** Entry with no Exit on file anywhere — recorded as its own leg rather
    *  than dropped, since an unlogged departure is itself worth knowing. */
   unmatched_entry: boolean;
