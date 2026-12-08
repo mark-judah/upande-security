@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,7 +34,14 @@ type Props = {
   contentPadded?: boolean;
   children: ReactNode;
   footer?: ReactNode;
+  /** Make room for the on-screen keyboard (default true). Off only for a
+   *  screen that moves its own content clear of it (the Gate tab's
+   *  KeyboardAwareScrollView) - both at once would leave a double gap. */
+  avoidKeyboard?: boolean;
 };
+
+// Room left between the focused box and the top of the keyboard.
+const KEYBOARD_GAP = 24;
 
 export function Screen({
   title,
@@ -47,9 +55,44 @@ export function Screen({
   contentPadded = true,
   children,
   footer,
+  avoidKeyboard = true,
 }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+
+  // The app draws edge-to-edge (app.json edgeToEdgeEnabled; required from
+  // Expo 54), where Android no longer shrinks the window for the keyboard:
+  // the KeyboardAvoidingView below does it, on both platforms. That shrink
+  // lands after the box is focused, so the box that opened the keyboard is
+  // then scrolled up into what is left of the screen.
+  useEffect(() => {
+    if (!avoidKeyboard || !scroll) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const input = TextInput.State.currentlyFocusedInput();
+        const view = scrollRef.current;
+        const host = view?.getNativeScrollRef();
+        if (!input || !view || !host) return;
+        // Both on-screen, so the gap between them is how far to scroll.
+        host.measureInWindow((_sx, sy, _sw, sh) => {
+          input.measureInWindow((_ix, iy, _iw, ih) => {
+            const below = iy + ih + KEYBOARD_GAP - (sy + sh);
+            const above = sy - iy;
+            if (below > 0) view.scrollTo({ y: scrollY.current + below, animated: true });
+            else if (above > 0) view.scrollTo({ y: Math.max(0, scrollY.current - above - KEYBOARD_GAP), animated: true });
+          });
+        });
+      }, 150);
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, [avoidKeyboard, scroll]);
 
   const handleRefresh = onRefresh
     ? async () => {
@@ -84,6 +127,11 @@ export function Screen({
   } else if (scroll) {
     body = (
       <ScrollView
+        ref={scrollRef}
+        onScroll={(e) => {
+          scrollY.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={32}
         contentContainerStyle={[s.content, padding]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -128,13 +176,12 @@ export function Screen({
         </View>
       ) : null}
       {!hideMenu ? <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} /> : null}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={s.flex}
-      >
+      {/* The footer (a chat's message box) sits inside, so it rides up
+          with the keyboard instead of staying under it. */}
+      <KeyboardAvoidingView behavior={avoidKeyboard ? 'padding' : undefined} enabled={avoidKeyboard} style={s.flex}>
         {body}
+        {footer ? <View style={s.footer}>{footer}</View> : null}
       </KeyboardAvoidingView>
-      {footer ? <View style={s.footer}>{footer}</View> : null}
     </SafeAreaView>
   );
 }

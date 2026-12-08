@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, ScrollView, Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -204,7 +204,7 @@ export function ReceivingExitSheet({ name, onClose, onConfirm }: Props) {
 
   return (
     <Modal visible={name != null} transparent animationType="slide" onRequestClose={() => !saving && onClose()}>
-      <View style={s.backdrop}>
+      <KeyboardAvoidingView behavior="padding" style={s.backdrop}>
         <View style={s.sheet}>
           <View style={s.header}>
             <Ionicons name="bag-check-outline" size={22} color={COLORS.text} />
@@ -455,7 +455,7 @@ export function ReceivingExitSheet({ name, onClose, onConfirm }: Props) {
             />
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

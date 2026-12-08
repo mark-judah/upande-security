@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, Text, TextInput, TouchableOpacity, View, KeyboardAvoidingView} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/src/core/ui/Button';
 import type { VisitCarriedItem } from '@/lib/services/api';
@@ -62,7 +62,7 @@ export function EntryItemsSheet({
 
   return (
     <Modal visible={entry != null} transparent animationType="slide" onRequestClose={() => !saving && onClose()}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
         <View
           style={{
             backgroundColor: COLORS.surface,
@@ -161,7 +161,7 @@ export function EntryItemsSheet({
             <Button label={saveLabel} iconLeft="log-in-outline" onPress={save} loading={saving} style={{ flex: 1 }} />
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

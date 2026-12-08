@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, Modal, FlatList, TextInput } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, Modal, FlatList, TextInput, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
@@ -152,7 +152,7 @@ export default function AssetScanScreen() {
         animationType="fade"
         onRequestClose={() => setMissingPickerOpen(false)}
       >
-        <View style={s.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={s.modalOverlay}>
           <View style={s.modalCard}>
             <View style={s.modalHeader}>
               <Text style={s.modalTitle}>
@@ -226,7 +226,7 @@ export default function AssetScanScreen() {
               </View>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </Screen>
   );

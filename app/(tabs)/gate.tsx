@@ -683,7 +683,7 @@ export default function GateTab() {
   }, [pendingScannedIdForSearch]);
 
   return (
-    <Screen title="Gate" scroll={false} contentPadded={false}>
+    <Screen title="Gate" scroll={false} contentPadded={false} avoidKeyboard={false}>
       <KeyboardAwareScrollView
         style={s.scroll}
         contentContainerStyle={s.content}

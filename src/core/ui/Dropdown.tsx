@@ -8,6 +8,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -75,7 +76,7 @@ export function Dropdown({
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={s.overlay}>
+        <KeyboardAvoidingView behavior="padding" style={s.overlay}>
           <View style={[s.sheet, { paddingBottom: insets.bottom }]}>
             <View style={s.sheetHeader}>
               <Text style={s.sheetTitle}>{label || 'Select'}</Text>
@@ -133,7 +134,7 @@ export function Dropdown({
               }
             />
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
