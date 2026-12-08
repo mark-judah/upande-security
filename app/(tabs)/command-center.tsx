@@ -1,8 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
+import { api } from '@/lib/services/api';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 // Sub-screens are top-level Stack routes (app/command-center-*.tsx),
@@ -18,7 +20,8 @@ const ENTRIES: {
     | '/command-center-performance'
     | '/command-center-patrol-map'
     | '/command-center-settings'
-    | '/command-center-corrections';
+    | '/command-center-corrections'
+    | '/command-center-cctv';
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   hint: string;
@@ -52,6 +55,13 @@ const ENTRIES: {
     hint: "Every guard's patrol track for the period; tap a guard to zoom",
   },
   {
+    key: 'cctv',
+    route: '/command-center-cctv',
+    icon: 'videocam-outline',
+    title: 'CCTV',
+    hint: 'Live cameras and recordings - only the ones the ERP lets you watch',
+  },
+  {
     key: 'corrections',
     route: '/command-center-corrections',
     icon: 'create-outline',
@@ -72,7 +82,11 @@ const ENTRIES: {
 export default function CommandCenterScreen() {
   // Correct Gate Records only where the site has switched it on.
   const correctionsEnabled = useFeatureFlagOn('feature_gate_record_corrections');
-  const entries = ENTRIES.filter((e) => e.key !== 'corrections' || correctionsEnabled);
+  // CCTV only for people the ERP has made CCTV Viewers (cctv/tokens.py my_access).
+  const cctv = useQuery({ queryKey: ['cctv-access'], queryFn: () => api.cctvAccess(), staleTime: 60_000, retry: false });
+  const entries = ENTRIES.filter(
+    (e) => (e.key !== 'corrections' || correctionsEnabled) && (e.key !== 'cctv' || Boolean(cctv.data?.enabled)),
+  );
   return (
     <Screen title="Command Center">
       <Text style={s.intro}>

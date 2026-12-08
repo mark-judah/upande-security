@@ -43,6 +43,33 @@ async function call<T>(method: string, body: object = {}): Promise<T> {
 
 // --- Types ---
 
+// --- CCTV (Command Center > CCTV) ---
+// Who may watch is set per user in the ERP (CCTV Viewer); the server decides
+// every camera and every stream, the app only shows what it is given.
+export type CctvAccess =
+  | { enabled: false }
+  | { enabled: true; live: boolean; playback: boolean; playback_max_hours: number };
+export type CctvCamera = {
+  name: string;
+  camera_name: string | null;
+  farm: string | null;
+  zone: string | null;
+  gate: string | null;
+  role: string | null;
+  status: string | null;
+  last_frame_time: string | null;
+};
+// A short-lived pass for one stream from the site's media gateway.
+export type CctvStreamTicket = {
+  token: string;
+  path: string;
+  whep_url: string;
+  hls_url: string;
+  expires_in: number;
+  start?: string;
+  end?: string;
+};
+
 export type SecurityHeadContact = {
   name: string;
   phone: string;
@@ -2417,6 +2444,15 @@ export const api = {
     ),
   hostBookVisit: (input: HostBookVisitInput) =>
     call<HostBookVisitResult>('upande_security.api.visit_review.host_book_visit', input),
+
+  // Command Center — CCTV. Server-side checks on every call (cctv/tokens.py).
+  cctvAccess: () => call<CctvAccess>('upande_security.cctv.tokens.my_access'),
+  cctvCameras: (farm?: string) => call<CctvCamera[]>('upande_security.cctv.tokens.list_cameras', { farm }),
+  cctvLiveTicket: (camera: string, profile: 'sub' | 'main' = 'sub') =>
+    call<CctvStreamTicket>('upande_security.cctv.tokens.get_live_token', { camera, profile }),
+  cctvPlayback: (camera: string, start: string, end: string) =>
+    call<CctvStreamTicket>('upande_security.cctv.tokens.get_playback_session', { camera, start, end, source: 'Manual' }),
+  cctvEndLive: (token_id: string) => call<boolean>('upande_security.cctv.tokens.end_live_view', { token_id }),
 
   // Command Center — Vehicle Sticker request approvals. Approve/reject are
   // role-gated server-side to System Manager/Security Head only (narrower

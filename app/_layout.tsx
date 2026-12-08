@@ -231,6 +231,7 @@ export default function RootLayout() {
                   <Stack.Screen name="command-center-patrol-map" />
                   <Stack.Screen name="command-center-settings" />
                   <Stack.Screen name="command-center-corrections" />
+                  <Stack.Screen name="command-center-cctv" />
                 </Stack>
               </AppDrawerItems>
             </QueryClientProvider>
