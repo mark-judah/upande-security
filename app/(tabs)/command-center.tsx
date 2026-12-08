@@ -13,6 +13,7 @@ import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/
 const ENTRIES: {
   key: string;
   route:
+    | '/command-center-ops'
     | '/command-center-shifts'
     | '/command-center-performance'
     | '/command-center-patrol-map'
@@ -22,6 +23,13 @@ const ENTRIES: {
   title: string;
   hint: string;
 }[] = [
+  {
+    key: 'ops',
+    route: '/command-center-ops',
+    icon: 'grid-outline',
+    title: 'Operations',
+    hint: 'Every gate record, incident, alert, badge and item - and act on them',
+  },
   {
     key: 'shifts',
     route: '/command-center-shifts',
@@ -59,8 +67,8 @@ const ENTRIES: {
   },
 ];
 
-// Incidents are reviewed on the Incidents screen itself (a Security Head
-// taps a card); vehicle stickers and supplier badges are handled in Desk.
+// Operations is the all-in-one view of security transactions (gate,
+// incidents, alerts, watchlist, badges, stickers, items) with their actions.
 export default function CommandCenterScreen() {
   // Correct Gate Records only where the site has switched it on.
   const correctionsEnabled = useFeatureFlagOn('feature_gate_record_corrections');
@@ -68,7 +76,7 @@ export default function CommandCenterScreen() {
   return (
     <Screen title="Command Center">
       <Text style={s.intro}>
-        Shift planning, guard performance, the patrol map and security settings.
+        Everything security in one place: operations, shifts, guard performance, the patrol map and settings.
       </Text>
 
       {entries.map((entry) => (

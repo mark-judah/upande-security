@@ -1825,6 +1825,181 @@ export type PatrolPlayback = {
   thinned_every?: number | null;
 };
 
+// ── Command Center: Operations dashboard ── upande_security.api.dashboard_v2
+// The same endpoints the web Security Dashboard v2 uses; each one checks
+// permissions on the server, so a section a user may not see fails on its own.
+const OPS = 'upande_security.api.dashboard_v2.';
+
+export type OpsBootstrap = {
+  companies: string[];
+  farms: { name: string; company: string }[];
+  can_check_in_out: boolean;
+  can_watchlist: boolean;
+  can_setup: boolean;
+  features: Record<string, boolean>;
+};
+
+export type OpsScope = { from_date?: string; to_date?: string; company?: string; farm?: string; search?: string; start?: number; page_length?: number };
+
+export type OpsBucket = 'review' | 'expected' | 'on_site' | 'left' | 'rejected';
+
+export type OpsVisit = {
+  name: string;
+  customer_name?: string;
+  customer_phone_number?: string;
+  customer_organization?: string;
+  custom_id_number?: string;
+  custom_visitor_type?: string;
+  custom_meet_with_name?: string;
+  custom_visit_purpose?: string;
+  custom_farmunit?: string;
+  scheduled_time?: string;
+  workflow_state?: string;
+  custom_check_in_time?: string;
+  custom_check_out_time?: string;
+  custom_entry_gate?: string;
+  custom_exit_gate?: string;
+  custom_mode_of_transport?: string;
+  custom_vehicles_number_plate?: string;
+  custom_number_of_passengers?: number;
+  can_check_in?: boolean;
+  can_check_out?: boolean;
+};
+
+export type OpsVisitorBoard = { bucket: OpsBucket; counts: Record<OpsBucket, number>; total: number; rows: OpsVisit[] };
+
+export type OpsGateLogKind = 'dispatch' | 'receiving' | 'vehicles';
+export type OpsGateLogRow = Record<string, string | number | null | undefined> & { name: string };
+export type OpsGateLog = { kind: OpsGateLogKind; total: number; rows: OpsGateLogRow[] };
+
+export type OpsStaffMove = {
+  name: string;
+  employee?: string;
+  employee_name?: string;
+  farm?: string;
+  date?: string;
+  in_time?: string;
+  out_time?: string;
+  plate?: string;
+  entry_gate?: string;
+  exit_gate?: string;
+  party_type?: string;
+  contractor?: string | null;
+};
+
+export type OpsIncident = {
+  name: string;
+  incident_datetime?: string;
+  farm?: string;
+  location?: string;
+  nature_of_incident?: string;
+  severity?: string;
+  status?: string;
+  reporter_name?: string;
+  assigned_to?: string;
+  description?: string;
+  attachments?: string[];
+};
+
+export type OpsIncidentBoard = {
+  kpis: { total: number; active: number; critical_open: number; high_open: number; in_progress: number; resolved: number; avg_resolution_minutes: number | null };
+  by_status: Record<string, number>;
+  total: number;
+  rows: OpsIncident[];
+};
+
+export type OpsIncidentDetail = OpsIncident & {
+  resolution?: string;
+  corrective_actions?: string;
+  resolution_datetime?: string | null;
+  can_manage?: boolean;
+  [k: string]: unknown;
+};
+
+export type OpsAlert = {
+  name: string;
+  attempt_type?: string;
+  reference?: string;
+  farm?: string;
+  attempt_time?: string;
+  detail?: string;
+  attempted_by_name?: string;
+  person_name?: string;
+  severity?: string;
+  zone?: string;
+};
+export type OpsAlerts = { by_type: Record<string, number>; total_all: number; types: string[]; total: number; rows: OpsAlert[] };
+
+export type OpsWatchEntry = {
+  name: string;
+  full_name?: string;
+  person_type?: string;
+  id_number?: string;
+  phone_number?: string;
+  vehicle_plate?: string;
+  status?: string;
+  reason?: string;
+  added_on?: string;
+  activity_count?: number;
+  last_activity_on?: string;
+  closure_notes?: string;
+};
+export type OpsWatchActivity = {
+  name: string;
+  watchlist?: string;
+  person?: string;
+  activity_type?: string;
+  occurred_at?: string;
+  matched_on?: string;
+  reference_doctype?: string;
+  reference_name?: string;
+  farm?: string;
+  gate?: string;
+  details?: string;
+};
+export type OpsWatchBoard = { counts: { Active: number; Inactive: number }; total: number; rows: OpsWatchEntry[]; recent: OpsWatchActivity[] };
+
+export type OpsBadge = {
+  name: string;
+  badge_type?: string;
+  badge_number?: number;
+  farm?: string;
+  status?: string;
+  held_at_farm?: string;
+  current_appointment?: string;
+  supplier?: string;
+  holder_name?: string;
+  issued_at?: string;
+};
+export type OpsBadgeBoard = { counts: Record<string, number>; total: number; rows: OpsBadge[]; can_manage: boolean };
+
+export type OpsSticker = {
+  name: string;
+  sticker_number?: string;
+  employee_name?: string;
+  vehicle_type?: string;
+  plate_number?: string;
+  color?: string;
+  status?: string;
+};
+export type OpsStickerBoard = { counts: Record<string, number>; total: number; rows: OpsSticker[]; can_manage: boolean };
+
+export type OpsItem = {
+  name: string;
+  party_type?: string;
+  carried_by?: string;
+  reference_name?: string;
+  farm?: string;
+  item?: string;
+  qty?: number;
+  serial_notes?: string;
+  entry_time?: string;
+  exit_status?: string;
+  exit_time?: string;
+  item_kind?: string;
+};
+export type OpsItems = { counts: Record<string, number>; total: number; rows: OpsItem[]; can_edit: boolean };
+
 export const api = {
   // Session
   getSessionInfo: () => call<SessionInfo>('get_session_info'),
@@ -2279,4 +2454,31 @@ export const api = {
   getSecurityOpsSettings: () => call<SecurityOpsSettings>('get_security_ops_settings'),
   updateSecurityOpsSettings: (input: UpdateSecurityOpsSettingsInput) =>
     call<UpdateSecurityOpsSettingsResult>('update_security_ops_settings', input),
+  // Command Center — Operations dashboard (dashboard_v2, shared with the web).
+  opsBootstrap: () => call<OpsBootstrap>(OPS + 'bootstrap'),
+  opsVisitorBoard: (bucket: OpsBucket, scope: OpsScope = {}) =>
+    call<OpsVisitorBoard>(OPS + 'visitor_board', { bucket, ...scope }),
+  opsCheckOutVisitor: (name: string) => call<{ ok: boolean }>(OPS + 'check_out_visitor', { name }),
+  opsCheckInVisitor: (name: string) => call<{ ok: boolean }>(OPS + 'check_in_visitor', { name }),
+  opsGateLog: (kind: OpsGateLogKind, scope: OpsScope = {}) => call<OpsGateLog>(OPS + 'gate_log', { kind, ...scope }),
+  opsStaffMovements: (from_date: string, to_date: string) =>
+    call<{ staff: OpsStaffMove[] }>('upande_security.api.security_api.list_staff_movements', { from_date, to_date }),
+  opsIncidentBoard: (scope: OpsScope & { status?: string }) => call<OpsIncidentBoard>(OPS + 'incident_board', scope),
+  opsIncidentDetail: (name: string) => call<OpsIncidentDetail>(OPS + 'incident_detail', { name }),
+  opsUpdateIncident: (input: { name: string; status?: string; resolution?: string; corrective_actions?: string }) =>
+    call<{ ok: boolean }>(OPS + 'update_incident', input),
+  opsAccessAlerts: (scope: OpsScope & { attempt_type?: string }) => call<OpsAlerts>(OPS + 'access_alerts', scope),
+  opsWatchlist: (status: 'Active' | 'Inactive', search?: string) =>
+    call<OpsWatchBoard>(OPS + 'watchlist_board', { status, search, page_length: 100 }),
+  opsWatchActivity: (watchlist: string) =>
+    call<{ total: number; rows: OpsWatchActivity[] }>(OPS + 'watchlist_activity', { watchlist }),
+  opsSaveWatchEntry: (data: Record<string, string | number | null>) =>
+    call<{ ok: boolean; name: string; status: string }>(OPS + 'save_watchlist_entry', { data: JSON.stringify(data) }),
+  opsBadgeBoard: (scope: OpsScope & { badge_type?: string; status?: string }) => call<OpsBadgeBoard>(OPS + 'badge_board', scope),
+  opsSetBadgeStatus: (name: string, status: 'Available' | 'Lost') => call<{ ok: boolean }>(OPS + 'set_badge_status', { name, status }),
+  opsStickerBoard: (scope: OpsScope & { status?: string }) => call<OpsStickerBoard>(OPS + 'sticker_board', scope),
+  opsSetStickerStatus: (name: string, status: string) => call<{ ok: boolean }>(OPS + 'set_sticker_status', { name, status }),
+  opsPersonalItems: (scope: OpsScope & { exit_status?: string }) => call<OpsItems>(OPS + 'personal_items', scope),
+  opsSetItemExit: (name: string, exit_status: string, note?: string) =>
+    call<{ ok: boolean }>(OPS + 'set_item_exit', { name, exit_status, note }),
 };

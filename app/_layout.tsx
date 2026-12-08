@@ -222,6 +222,7 @@ export default function RootLayout() {
                    *  (this app doesn't nest routes under a tab folder
                    *  anywhere else, so this mirrors the established
                    *  convention rather than introducing a new one). */}
+                  <Stack.Screen name="command-center-ops" />
                   <Stack.Screen name="command-center-shifts" />
                   <Stack.Screen name="messages" />
                   <Stack.Screen name="message-thread" />
