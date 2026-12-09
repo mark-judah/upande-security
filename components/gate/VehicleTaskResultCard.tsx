@@ -166,15 +166,13 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
         return;
       }
       if (status === 'Verified') {
-        if (km === undefined) {
-          feedback.warning(movement === 'Exit' ? 'Enter the mileage as it leaves' : 'Enter the mileage as it comes back');
-          return;
-        }
+        // Mileage is optional for now: a guard without the odometer reading
+        // still lets the vehicle through. A reading given is still checked.
         if (!(driverMode === 'staff' ? driverId : driverName.trim())) {
           feedback.warning("Enter the driver's name");
           return;
         }
-        if (movement === 'Entry' && openTrip?.exit_mileage && km < openTrip.exit_mileage) {
+        if (km !== undefined && movement === 'Entry' && openTrip?.exit_mileage && km < openTrip.exit_mileage) {
           feedback.warning(`Mileage in is below the ${openTrip.exit_mileage} km it left with`);
           return;
         }
@@ -459,7 +457,7 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
             />
           )}
 
-          <SmallLabel>{movement === 'Exit' ? 'Mileage out (km)' : 'Mileage in (km)'}</SmallLabel>
+          <SmallLabel>{movement === 'Exit' ? 'Mileage out (km) - optional' : 'Mileage in (km) - optional'}</SmallLabel>
           <TextInput
             value={mileage}
             onChangeText={setMileage}
