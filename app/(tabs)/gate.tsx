@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FarmPicker } from '@/components/gate/FarmPicker';
+import { StaffInsideBatch } from '@/components/gate/StaffInsideBatch';
 import { useGateFarm } from '@/lib/hooks/useGateFarm';
 import { View, Text, Platform, Keyboard, Pressable, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -793,6 +794,7 @@ export default function GateTab() {
           ) : null}
 
           {selectedType === CheckInType.Staff ? <StaffCheckInPanel /> : null}
+          {selectedType === CheckInType.Staff ? <StaffInsideBatch /> : null}
 
           {selectedType === CheckInType.Dispatch ? <DispatchGatePanel /> : null}
 
