@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { router } from 'expo-router';
+import { useGateStore } from '@/lib/stores/gateStore';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/services/api';
@@ -9,7 +11,7 @@ import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/
 /**
  * On a contractor visit, before check-in: give each crew member a numbered
  * contractor badge from the pool - all at once (next free numbers) or one
- * by one by typing the card's number. Where the company keeps a pool the
+ * by one by scanning the card handed to each person. Where the company keeps a pool the
  * server refuses check-in until everyone has one. With it they move between the company's
  * farms by scanning at the gate, without being booked again. The badges go
  * back to the pool when the visit is checked out.
@@ -17,7 +19,10 @@ import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/
 export function ContractorBadgeIssuer({ appointment }: { appointment: string }) {
   const feedback = useFeedback();
   const qc = useQueryClient();
-  const [numbers, setNumbers] = useState<Record<string, string>>({});
+  // Scanning a card for one person: the scan screen hands the QR back
+  // through the store, tagged with this visit and that person.
+  const scanned = useGateStore((s) => s.pendingScannedBadge);
+  const target = `crew::${appointment}::`;
   const [issuing, setIssuing] = useState<string | null>(null);
   const [issuingAll, setIssuingAll] = useState(false);
   const query = useQuery({
@@ -25,6 +30,26 @@ export function ContractorBadgeIssuer({ appointment }: { appointment: string }) 
     queryFn: () => api.contractorBadgesForVisit(appointment),
     retry: false,
   });
+
+  // A card scanned for one crew member: issue that card to them. Its QR is
+  // .../gate-badge/<name>, and the name ends in the card's number.
+  useEffect(() => {
+    const { pendingScannedBadge: raw, badgeScanTarget, setPendingScannedBadge, setBadgeScanTarget } =
+      useGateStore.getState();
+    if (!raw || !badgeScanTarget?.startsWith(target)) return;
+    setPendingScannedBadge(null);
+    setBadgeScanTarget(null);
+    const who = badgeScanTarget.slice(target.length);
+    const person = query.data?.crew.find((p) => p.full_name === who) ?? { full_name: who };
+    const ref = decodeURIComponent((raw.split(/\/(?:gate-badge|contractor-badge)\//)[1] ?? raw).split(/[?#]/)[0]);
+    const n = ref.match(/(\d+)\s*$/)?.[1];
+    if (!n) {
+      feedback.error('That is not a contractor badge QR');
+      return;
+    }
+    void issue({ full_name: person.full_name, id_number: person.id_number ?? undefined }, n);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanned]);
 
   if (query.isLoading) return <ActivityIndicator color={COLORS.primary} style={{ marginTop: spacing.md }} />;
   // Older server without contractor badges - say nothing.
@@ -54,12 +79,7 @@ export function ContractorBadgeIssuer({ appointment }: { appointment: string }) 
     }
   }
 
-  async function issue(person: { full_name: string; id_number?: string }) {
-    const n = (numbers[person.full_name] || '').trim();
-    if (!n) {
-      feedback.warning('Enter the badge number');
-      return;
-    }
+  async function issue(person: { full_name: string; id_number?: string }, n: string) {
     setIssuing(person.full_name);
     try {
       const b = await api.issueContractorBadge({
@@ -69,7 +89,6 @@ export function ContractorBadgeIssuer({ appointment }: { appointment: string }) 
         holder_id_number: person.id_number || undefined,
       });
       feedback.success(`Badge #${b.badge_number} given to ${b.holder_name}`);
-      setNumbers((x) => ({ ...x, [person.full_name]: '' }));
       qc.invalidateQueries({ queryKey: ['contractor-badges', appointment] });
     } catch (e) {
       feedback.error(e instanceof Error ? e.message : 'Could not issue the badge');
@@ -151,27 +170,12 @@ export function ContractorBadgeIssuer({ appointment }: { appointment: string }) 
               </View>
             ) : (
               <>
-                <TextInput
-                  value={numbers[p.full_name] || ''}
-                  onChangeText={(v) => setNumbers((x) => ({ ...x, [p.full_name]: v.replace(/[^0-9]/g, '') }))}
-                  placeholder="Badge #"
-                  placeholderTextColor={COLORS.textMuted}
-                  keyboardType="number-pad"
-                  editable={issuing == null}
-                  style={{
-                    width: 76,
-                    borderWidth: 1,
-                    borderColor: COLORS.border,
-                    borderRadius: borderRadius.md,
-                    paddingHorizontal: spacing.sm,
-                    paddingVertical: 8,
-                    fontSize: fontSize.sm,
-                    color: COLORS.text,
-                    backgroundColor: COLORS.surface,
-                  }}
-                />
                 <TouchableOpacity
-                  onPress={() => issue(p)}
+                  onPress={() => {
+                    useGateStore.getState().setPendingScannedBadge(null);
+                    useGateStore.getState().setBadgeScanTarget(target + p.full_name);
+                    router.push('/scan?intent=badge');
+                  }}
                   disabled={issuing != null}
                   style={{
                     backgroundColor: '#B45309',
@@ -184,9 +188,12 @@ export function ContractorBadgeIssuer({ appointment }: { appointment: string }) 
                   {issuing === p.full_name ? (
                     <ActivityIndicator size="small" color={COLORS.textOnPrimary} />
                   ) : (
-                    <Text style={{ color: COLORS.textOnPrimary, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm }}>
-                      Issue
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Ionicons name="qr-code-outline" size={14} color={COLORS.textOnPrimary} />
+                      <Text style={{ marginLeft: 4, color: COLORS.textOnPrimary, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm }}>
+                        Scan badge
+                      </Text>
+                    </View>
                   )}
                 </TouchableOpacity>
               </>

@@ -10,6 +10,7 @@ import { fmtDateTime } from '@/lib/utils/date';
 import { Screen } from '@/src/core/ui/Screen';
 import { Button } from '@/src/core/ui/Button';
 import { Card } from '@/src/core/ui/Card';
+import { NewCheckpoint } from '@/components/patrol/NewCheckpoint';
 import { COLORS, spacing, fontFamily, fontSize } from '@/src/core/theme';
 
 const READINGS = 10;
@@ -83,6 +84,8 @@ export default function CheckpointSetup() {
         loading={busy}
         disabled={busy}
       />
+
+      <NewCheckpoint />
 
       {readings !== null ? (
         <Card style={StyleSheet.flatten([s.topGap, s.center])}>

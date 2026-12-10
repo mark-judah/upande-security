@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { useEffect } from 'react';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useGateStore } from '@/lib/stores/gateStore';
@@ -21,7 +21,6 @@ type Props = {
  * appointment, not anything printed fresh per visit.
  */
 export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedAt }: Props) {
-  const [manualInput, setManualInput] = useState('');
   const pendingScannedBadge = useGateStore((s) => s.pendingScannedBadge);
   const setPendingScannedBadge = useGateStore((s) => s.setPendingScannedBadge);
   const setBadgeScanTarget = useGateStore((s) => s.setBadgeScanTarget);
@@ -43,15 +42,6 @@ export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedA
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingScannedBadge]);
-
-  function onManualIssue() {
-    const badgeNumber = manualInput.trim();
-    if (!badgeNumber) return;
-    issueBadge.mutate(
-      { name: appointmentName, badgeNumber },
-      { onSuccess: () => setManualInput('') },
-    );
-  }
 
   // ── Host has confirmed receipt — fully done ─────────────────────
   if (hostReceivedAt) {
@@ -97,7 +87,7 @@ export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedA
     );
   }
 
-  // ── Not issued yet — scan or key in the badge number ────────────
+  // ── Not issued yet — scan the badge's QR (every badge has one) ──
   return (
     <View
       style={{
@@ -140,40 +130,6 @@ export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedA
         </Text>
       </TouchableOpacity>
 
-      <Text style={{ textAlign: 'center', color: COLORS.textMuted, fontSize: fontSize.xs, fontFamily: fontFamily.regular, marginBottom: spacing.sm }}>
-        Or key in the badge number
-      </Text>
-
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          borderWidth: 1,
-          borderColor: COLORS.border,
-          borderRadius: borderRadius.md,
-          paddingHorizontal: spacing.md,
-          backgroundColor: COLORS.surface,
-        }}
-      >
-        <TextInput
-          value={manualInput}
-          onChangeText={setManualInput}
-          placeholder="Badge number"
-          placeholderTextColor={COLORS.textMuted}
-          keyboardType="number-pad"
-          returnKeyType="done"
-          editable={!issueBadge.isPending}
-          onSubmitEditing={onManualIssue}
-          style={{ flex: 1, paddingVertical: 10, fontSize: fontSize.md, color: COLORS.text }}
-        />
-        <TouchableOpacity onPress={onManualIssue} disabled={issueBadge.isPending} hitSlop={8} activeOpacity={0.6}>
-          {issueBadge.isPending ? (
-            <ActivityIndicator size="small" color={COLORS.primary} />
-          ) : (
-            <Ionicons name="checkmark-circle-outline" size={22} color={COLORS.primary} />
-          )}
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }

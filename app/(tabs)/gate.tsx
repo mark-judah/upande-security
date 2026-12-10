@@ -696,19 +696,28 @@ export default function GateTab() {
       >
         <View style={s.card}>
           <FarmPicker />
+
+          {/* One button for every badge: visitor or contractor, in or out or
+              back to stock. The QR says which kind; the panels below show the
+              result (and nothing until then), whichever tab is open. */}
+          <TouchableOpacity
+            onPress={() => router.push('/scan?intent=gateBadge')}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            style={s.scanBadge}
+          >
+            <Ionicons name="qr-code-outline" size={18} color={COLORS.primary} />
+            <Text style={s.scanBadgeText}>Scan badge</Text>
+            <Text style={s.scanBadgeHint}>visitor or contractor - in, out or return</Text>
+          </TouchableOpacity>
+          <VisitorBadgeScanPanel />
+          <ContractorBadgeScanPanel />
+
           <HeaderSelectors
             selected={selectedType}
             onSelect={onTypeSelect}
             hiddenTypes={hiddenCheckInTypes}
           />
-
-          {selectedType === CheckInType.Contractor && !contractorResult && !selectedAppointment ? (
-            <ContractorBadgeScanPanel />
-          ) : null}
-
-          {isVisitorFlow && !selectedAppointment && !isWalkIn && !showVisitorResult ? (
-            <VisitorBadgeScanPanel />
-          ) : null}
 
           {isVisitorFlow ||
           selectedType === CheckInType.Contractor ? (
@@ -1044,6 +1053,21 @@ export default function GateTab() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bgMuted },
+  scanBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+    backgroundColor: COLORS.surface,
+  },
+  scanBadgeText: { fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.primary },
+  scanBadgeHint: { flex: 1, fontFamily: fontFamily.regular, fontSize: fontSize.xs, color: COLORS.textMuted, textAlign: 'right' },
   infoBar: {
     flexDirection: 'row',
     alignItems: 'center',

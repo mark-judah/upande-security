@@ -18,6 +18,7 @@ type Intent =
   | 'staffSticker'
   | 'contractorBadge'
   | 'visitorBadge'
+  | 'gateBadge'
   | 'checkpoint'
   | 'checkpointSetup'
   | 'pipeline'
@@ -44,6 +45,8 @@ export default function ScanModal() {
                     ? 'contractorBadge'
                     : params.intent === 'visitorBadge'
                       ? 'visitorBadge'
+                    : params.intent === 'gateBadge'
+                      ? 'gateBadge'
                     : params.intent === 'checkpoint'
                       ? 'checkpoint'
                       : params.intent === 'checkpointSetup'
@@ -129,6 +132,12 @@ export default function ScanModal() {
       setPendingScannedContractorBadge(data);
     } else if (intent === 'visitorBadge') {
       setPendingScannedVisitorBadge(data);
+    } else if (intent === 'gateBadge') {
+      // The Gate screen's one Scan badge button: a visitor badge's QR opens
+      // /visitor-received; anything else goes to the contractor badge check,
+      // which says plainly when it is not a contractor badge either.
+      if (/visitor-received/i.test(data)) setPendingScannedVisitorBadge(data);
+      else setPendingScannedContractorBadge(data);
     } else if (intent === 'checkpoint') {
       setPendingScannedCheckpoint(data);
     } else if (intent === 'checkpointSetup') {
@@ -175,6 +184,8 @@ export default function ScanModal() {
                           ? "Scan the contractor's badge"
                           : intent === 'visitorBadge'
                             ? "Scan the visitor's badge"
+                          : intent === 'gateBadge'
+                            ? 'Scan the visitor or contractor badge'
                           : intent === 'checkpoint' || intent === 'checkpointSetup'
                             ? 'Scan the checkpoint QR'
                             : intent === 'pipeline' || intent === 'pipelineSetup'

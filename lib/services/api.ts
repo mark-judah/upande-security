@@ -1144,6 +1144,17 @@ export type SetupCheckpoint = {
   pipeline?: string | null;
 };
 export type GpsReading = { latitude: number; longitude: number; accuracy: number | null };
+/** A patrol checkpoint created from the app (checkpoints.create_checkpoint). */
+export type CreatedCheckpoint = {
+  checkpoint: string;
+  checkpoint_name: string;
+  farm: string;
+  qr_image: string | null;
+  has_position: boolean;
+  accuracy_m: number | null;
+  /** Why the position was not set (weak or fake GPS); null when it was. */
+  position_error: string | null;
+};
 export type SetCheckpointPositionResult = {
   checkpoint: string;
   checkpoint_name: string;
@@ -1470,6 +1481,7 @@ export type VehicleTaskSearchHit = {
     exit_mileage: number | null;
     gate_exit_time: string | null;
     from_farm: string | null;
+    destination?: string | null;
   } | null;
   /** Last odometer reading at a gate, km. */
   last_mileage?: number | null;
@@ -1499,6 +1511,8 @@ export type VehicleTaskSummary = {
   implement_name: string | null;
   work_date: string | null;
   vehicle: string | null;
+  /** Where the task says the work is (its blocks / farm) - the destination's starting point. */
+  destination?: string | null;
 };
 /** One line of goods on a vehicle trip (Gate Vehicle Goods). */
 export type VehicleGoodsLine = {
@@ -1556,6 +1570,8 @@ export type VerifyVehicleTaskInput = {
   driver_name?: string;
   /** Odometer, km - mileage out on Exit, mileage in on Entry. */
   mileage?: number;
+  /** Leaving: where the vehicle is going. */
+  destination?: string;
   /** JSON VehicleGoodsLine[]: what goes out (Exit) / comes in (Entry). */
   goods?: string;
   /** JSON [{idx, returned_qty, remark}]: on Entry, what came back of goods_out. */
@@ -1571,6 +1587,8 @@ export type VerifyVehicleTaskResult = {
   is_authorized: boolean;
   /** Entry closed an open leg opened by an earlier Exit scan. */
   leg_complete: boolean;
+  /** Where it said it was going (newer servers). */
+  destination?: string;
   /** Return: "All Back" / "Short" / "Not Checked" / "" (newer servers). */
   goods_status?: string;
   goods_note?: string;
@@ -1688,35 +1706,6 @@ export type BookCustomerAppointmentResult = {
   scheduled_time: string;
   workflow_state: string;
 };
-
-// --- Command Center: Vehicle Sticker approvals ---
-// (Shift Planning has its own types/wrapper in
-// lib/services/securityDashboard.ts — see that file's header for why.)
-
-export type StickerRequestStatus = 'Pending' | 'Approved' | 'Rejected';
-
-export type StickerRequestRow = {
-  name: string;
-  employee: string;
-  employee_name: string;
-  vehicle_type: string;
-  plate_number: string;
-  color: string;
-  collection_farm: string;
-  collection_point: string;
-  status: StickerRequestStatus | string;
-  review_notes: string;
-  linked_sticker: string;
-  creation: string;
-};
-
-export type ListStickerRequestsInput = {
-  /** Server defaults to "Pending" when omitted — pass "" explicitly to see all statuses. */
-  status?: StickerRequestStatus | '';
-  limit?: number;
-};
-
-export type StickerRequestActionResult = { success: true; request: string };
 
 // --- Command Center: Supplier Badges (read-only for now — no
 // create/edit mutation endpoint exists yet) ---
@@ -2172,6 +2161,17 @@ export const api = {
     call<ScanPipelineResult>('upande_security.api.pipeline.scan_pipeline_point', input),
   checkpointsForSetup: () =>
     call<{ checkpoints: SetupCheckpoint[] }>('upande_security.api.checkpoints.list_checkpoints_for_setup'),
+  createCheckpoint: (input: {
+    checkpoint_name: string;
+    farm: string;
+    location_hint?: string;
+    readings: GpsReading[];
+    mocked: 0 | 1;
+  }) =>
+    call<CreatedCheckpoint>('upande_security.api.checkpoints.create_checkpoint', {
+      ...input,
+      readings: JSON.stringify(input.readings),
+    }),
   setCheckpointPosition: (code: string, readings: GpsReading[], mocked: 0 | 1) =>
     call<SetCheckpointPositionResult>('upande_security.api.checkpoints.set_checkpoint_position', {
       code,
@@ -2565,20 +2565,6 @@ export const api = {
   cctvPlayback: (camera: string, start: string, end: string) =>
     call<CctvStreamTicket>('upande_security.cctv.tokens.get_playback_session', { camera, start, end, source: 'Manual' }),
   cctvEndLive: (token_id: string) => call<boolean>('upande_security.cctv.tokens.end_live_view', { token_id }),
-
-  // Command Center — Vehicle Sticker request approvals. Approve/reject are
-  // role-gated server-side to System Manager/Security Head only (narrower
-  // than the general has_command_center_access allowlist) — callers must
-  // surface a permission-denied error cleanly rather than assume success.
-  listStickerRequests: (input: ListStickerRequestsInput = {}) =>
-    call<StickerRequestRow[]>('list_sticker_requests', input),
-  approveStickerRequest: (request_name: string) =>
-    call<StickerRequestActionResult>('approve_staff_sticker_request', { request_name }),
-  rejectStickerRequest: (request_name: string, review_notes?: string) =>
-    call<StickerRequestActionResult>('reject_staff_sticker_request', {
-      request_name,
-      review_notes,
-    }),
 
   // Command Center — Supplier Badges: list, plus edit/issue in one verb
   // (issuing = supplier + company + status="Active" on a currently

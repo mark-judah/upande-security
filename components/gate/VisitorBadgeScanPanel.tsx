@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { api, type VisitorBadgeScan, type VisitorRoute } from '@/lib/services/api';
-import { useGateFarm } from '@/lib/hooks/useGateFarm';
 import { useFeedback } from '@/lib/hooks/useFeedback';
 import { useGateStore } from '@/lib/stores/gateStore';
-import { GatePicker } from '@/components/gate/GatePicker';
 import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
-const ACCENT = '#0F766E';
 
 type Shown =
   | { kind: 'route'; direction: string; farm: string; visit: VisitorRoute; done?: { returnTo: string | null } }
@@ -29,9 +25,6 @@ type Shown =
  */
 export function VisitorBadgeScanPanel() {
   const feedback = useFeedback();
-  const ownFarm = useGateFarm().farm;
-  const [gate, setGate] = useState<string | null>(null);
-  const [number, setNumber] = useState('');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [shown, setShown] = useState<Shown | null>(null);
@@ -42,7 +35,7 @@ export function VisitorBadgeScanPanel() {
     setBusy(true);
     setShown(null);
     try {
-      const r: VisitorBadgeScan = await api.scanVisitorBadge(reference, gate ?? undefined);
+      const r: VisitorBadgeScan = await api.scanVisitorBadge(reference);
       if (!r.accepted) {
         setShown({ kind: 'refused', error: r.error });
         feedback.error(r.error);
@@ -59,7 +52,6 @@ export function VisitorBadgeScanPanel() {
       feedback.error(msg);
     } finally {
       setBusy(false);
-      setNumber('');
     }
   }
 
@@ -84,7 +76,7 @@ export function VisitorBadgeScanPanel() {
           onPress: async () => {
             setLeaving(true);
             try {
-              const r = await api.finalExitVisitor(visit.badge, gate ?? undefined);
+              const r = await api.finalExitVisitor(visit.badge);
               if (!r.accepted) {
                 setShown({ kind: 'refused', error: r.error });
                 feedback.error(r.error);
@@ -107,73 +99,25 @@ export function VisitorBadgeScanPanel() {
     );
   }
 
+  // Nothing to show until a badge is scanned (the Gate screen's one Scan
+  // badge button routes visitor badges here).
+  if (!busy && !shown) return null;
+
   return (
     <View style={{ marginTop: spacing.sm, marginBottom: spacing.md }}>
-      <GatePicker farm={ownFarm} value={gate} onChange={setGate} label="Gate" />
-      <TouchableOpacity
-        onPress={() => router.push('/scan?intent=visitorBadge')}
-        disabled={busy}
-        activeOpacity={0.8}
-        accessibilityRole="button"
-        style={{
-          backgroundColor: ACCENT,
-          paddingVertical: 16,
-          borderRadius: borderRadius.lg,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: 56,
-          marginTop: spacing.sm,
-        }}
-      >
-        {busy ? (
-          <ActivityIndicator color={COLORS.textOnPrimary} />
-        ) : (
-          <Ionicons name="qr-code-outline" size={22} color={COLORS.textOnPrimary} />
-        )}
-        <Text
-          style={{
-            color: COLORS.textOnPrimary,
-            fontFamily: fontFamily.bold,
-            marginLeft: spacing.sm,
-            fontSize: fontSize.md,
-            letterSpacing: 0.5,
-          }}
-        >
-          SCAN VISITOR BADGE
-        </Text>
-      </TouchableOpacity>
-      <Text
-        style={{ textAlign: 'center', color: COLORS.textMuted, marginVertical: 8, fontSize: fontSize.xs, fontFamily: fontFamily.regular }}
-      >
-        Visitor already checked in at another farm? Scan their badge in or out — no new booking.
-      </Text>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          borderWidth: 1,
-          borderColor: COLORS.border,
-          borderRadius: borderRadius.md,
-          paddingHorizontal: spacing.md,
-          backgroundColor: COLORS.surface,
-        }}
-      >
-        <TextInput
-          value={number}
-          onChangeText={(v) => setNumber(v.replace(/[^0-9]/g, ''))}
-          placeholder="Or type this farm's badge number"
-          placeholderTextColor={COLORS.textMuted}
-          keyboardType="number-pad"
-          returnKeyType="go"
-          editable={!busy}
-          onSubmitEditing={() => number && scan(number)}
-          style={{ flex: 1, paddingVertical: 10, fontSize: fontSize.md, color: COLORS.text }}
-        />
-        <TouchableOpacity onPress={() => number && scan(number)} disabled={busy || !number} hitSlop={8}>
-          <Ionicons name="arrow-forward-circle" size={26} color={number ? ACCENT : COLORS.textMuted} />
-        </TouchableOpacity>
-      </View>
+      {shown && !busy ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <TouchableOpacity onPress={() => setShown(null)} hitSlop={10} accessibilityLabel="Close">
+            <Ionicons name="close" size={18} color={COLORS.textMuted} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+      {busy ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: spacing.md }}>
+          <ActivityIndicator color={COLORS.text} />
+          <Text style={{ marginLeft: 8, color: COLORS.textMuted, fontSize: fontSize.sm }}>Checking visitor badge…</Text>
+        </View>
+      ) : null}
 
       {shown?.kind === 'refused' ? (
         <View style={{ marginTop: spacing.md, borderRadius: borderRadius.md, padding: 14, backgroundColor: '#FEF2F2' }}>

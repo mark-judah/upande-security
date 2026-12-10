@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useGateFarm } from '@/lib/hooks/useGateFarm';
-import { ActivityIndicator, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type {
   ReceivingSearchHit,
@@ -36,7 +37,6 @@ export function ReceivingGatePanel() {
   // Verified prompt, and the result once issued (switches the prompt to a
   // one-line confirmation instead of hiding it entirely, so a guard who
   // glances back at the screen still sees what just happened).
-  const [badgeNumberInput, setBadgeNumberInput] = useState('');
   const [issuedBadge, setIssuedBadge] = useState<{ badge_number: number } | null>(null);
 
   const feedback = useFeedback();
@@ -55,7 +55,6 @@ export function ReceivingGatePanel() {
     setFound(null);
     setNotFoundQuery(null);
     setVerified(null);
-    setBadgeNumberInput('');
     setIssuedBadge(null);
   }
 
@@ -133,13 +132,28 @@ export function ReceivingGatePanel() {
     }
   }
 
-  async function onIssueBadge() {
-    if (!verified) return;
-    const badgeNumber = badgeNumberInput.trim();
-    if (!badgeNumber) {
-      feedback.warning('Enter a badge number');
+  // The driver's badge comes from scanning the card handed over: its QR is
+  // .../supplier-badge?badge=<Company>-<n>, so the number is the name's end.
+  const scannedBadge = useGateStore((st) => st.pendingScannedBadge);
+  useEffect(() => {
+    const { pendingScannedBadge: raw, badgeScanTarget, setPendingScannedBadge, setBadgeScanTarget } =
+      useGateStore.getState();
+    if (!raw || !verified || badgeScanTarget !== `receiving::${verified.name}`) return;
+    setPendingScannedBadge(null);
+    setBadgeScanTarget(null);
+    const param = raw.match(/[?&]badge=([^&#]+)/)?.[1];
+    const ref = param ? decodeURIComponent(param.replace(/\+/g, ' ')) : raw;
+    const n = ref.match(/(\d+)\s*$/)?.[1];
+    if (!n) {
+      feedback.error('That is not a supplier badge QR');
       return;
     }
+    void onIssueBadge(n);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scannedBadge]);
+
+  async function onIssueBadge(badgeNumber: string) {
+    if (!verified) return;
     try {
       const result = await issueBadge.mutateAsync({ name: verified.name, badgeNumber });
       setIssuedBadge({ badge_number: result.badge_number });
@@ -229,27 +243,12 @@ export function ReceivingGatePanel() {
                   Tell the driver: a lost badge is charged KES 300.
                 </Text>
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                  <TextInput
-                    value={badgeNumberInput}
-                    onChangeText={setBadgeNumberInput}
-                    placeholder="Badge #"
-                    placeholderTextColor={COLORS.textMuted}
-                    keyboardType="number-pad"
-                    editable={!issueBadge.isPending}
-                    style={{
-                      flex: 1,
-                      borderWidth: 1,
-                      borderColor: COLORS.border,
-                      borderRadius: borderRadius.md,
-                      paddingHorizontal: spacing.md,
-                      paddingVertical: 10,
-                      fontSize: fontSize.md,
-                      color: COLORS.text,
-                      backgroundColor: COLORS.surface,
-                    }}
-                  />
                   <TouchableOpacity
-                    onPress={onIssueBadge}
+                    onPress={() => {
+                      useGateStore.getState().setPendingScannedBadge(null);
+                      useGateStore.getState().setBadgeScanTarget(`receiving::${verified.name}`);
+                      router.push('/scan?intent=badge');
+                    }}
                     disabled={issueBadge.isPending}
                     activeOpacity={0.8}
                     accessibilityRole="button"
@@ -257,6 +256,7 @@ export function ReceivingGatePanel() {
                       backgroundColor: COLORS.primary,
                       opacity: issueBadge.isPending ? 0.6 : 1,
                       borderRadius: borderRadius.md,
+                      flex: 1,
                       paddingHorizontal: spacing.lg,
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -266,9 +266,12 @@ export function ReceivingGatePanel() {
                     {issueBadge.isPending ? (
                       <ActivityIndicator size="small" color={COLORS.textOnPrimary} />
                     ) : (
-                      <Text style={{ color: COLORS.textOnPrimary, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm }}>
-                        Issue Badge
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Ionicons name="qr-code-outline" size={16} color={COLORS.textOnPrimary} />
+                        <Text style={{ marginLeft: 6, color: COLORS.textOnPrimary, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm }}>
+                          Scan badge to issue
+                        </Text>
+                      </View>
                     )}
                   </TouchableOpacity>
                 </View>

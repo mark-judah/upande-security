@@ -6,7 +6,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Card } from '@/src/core/ui/Card';
 import { useAuthStore } from '@/src/core/auth/store';
-import { useCanTracePipeline, useSessionInfo } from '@/lib/hooks/useSessionInfo';
+import { useQuery } from '@tanstack/react-query';
+import { useCanTracePipeline, useOccurrenceBookOn, useSessionInfo } from '@/lib/hooks/useSessionInfo';
+import { api } from '@/lib/services/api';
 import { useDailySummary } from '@/lib/hooks/useDailySummary';
 import { useIncidents } from '@/lib/hooks/useIncidents';
 import { useMyShift } from '@/lib/hooks/useMyShift';
@@ -93,6 +95,17 @@ export default function HomeScreen() {
   const unread = useUnreadMessages().data?.unread ?? 0;
   const isHost = useIsHost();
   const waitingForMe = useMyVisits(isHost).data?.waiting.length ?? 0;
+  // Shift handover sits on Home so it is done at every change of shift, not
+  // hunted for in the menu. Same query key as the Occurrence Book screen.
+  const obOn = useOccurrenceBookOn();
+  const handovers = useQuery({
+    queryKey: ['handovers', 'mine'],
+    queryFn: () => api.handoverMine(),
+    enabled: obOn,
+    refetchInterval: 60_000,
+  });
+  const toTakeOver = handovers.data?.to_take_over ?? [];
+  const lastMine = handovers.data?.mine?.[0];
   const name = session.data?.full_name || email || 'Security user';
   const sh = shift.data;
 
@@ -100,7 +113,7 @@ export default function HomeScreen() {
     <Screen
       title="Upande Security"
       onRefresh={async () => {
-        await Promise.all([summary.refetch(), incidents.refetch(), shift.refetch()]);
+        await Promise.all([summary.refetch(), incidents.refetch(), shift.refetch(), ...(obOn ? [handovers.refetch()] : [])]);
       }}
     >
       <Card>
@@ -171,6 +184,55 @@ export default function HomeScreen() {
         <Action label="Patrol" icon="walk-outline" route="/patrol" />
         <Action label="Messages" icon="chatbubbles-outline" route="/messages" badge={unread} />
       </View>
+      {obOn ? (
+        <>
+          <Text style={[s.sectionTitle, { marginTop: spacing.lg, marginBottom: spacing.sm }]}>Shift handover</Text>
+          {toTakeOver.map((h) => (
+            <Pressable
+              key={h.name}
+              onPress={() => router.push({ pathname: '/handover-view', params: { name: h.name } })}
+              style={({ pressed }) => [s.takeOver, pressed && { opacity: 0.8 }]}
+            >
+              <Ionicons name="swap-horizontal" size={22} color="#fff" />
+              <View style={{ flex: 1 }}>
+                <Text style={s.takeOverTitle}>Take over from {h.outgoing_name}</Text>
+                <Text style={s.takeOverSub} numberOfLines={1}>
+                  {h.post || h.farm} · check the items and accept
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
+            </Pressable>
+          ))}
+          <View style={s.actionRow}>
+            <Pressable
+              onPress={() => router.push('/handover')}
+              style={({ pressed }) => [s.handoverBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="swap-horizontal-outline" size={20} color={COLORS.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.incidentText}>Hand over post</Text>
+                {lastMine && lastMine.status !== 'Cancelled' ? (
+                  <Text
+                    style={[s.handoverState, { color: lastMine.status === 'Pending' ? COLORS.warn : lastMine.status === 'Disputed' ? COLORS.danger : COLORS.success }]}
+                    numberOfLines={1}
+                  >
+                    {lastMine.status === 'Pending'
+                      ? `Waiting for ${lastMine.incoming_name}`
+                      : `${lastMine.status} by ${lastMine.incoming_name}`}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/occurrence-book')}
+              style={({ pressed }) => [s.handoverBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="book-outline" size={20} color={COLORS.text} />
+              <Text style={s.incidentText}>Occurrence Book</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : null}
       {/* Hosts: their own visitors - waiting for approval, today, upcoming. */}
       {isHost ? (
         <Pressable
@@ -256,6 +318,29 @@ const s = StyleSheet.create({
   },
   reportsLinkText: { fontFamily: fontFamily.medium, fontSize: fontSize.xs, color: COLORS.textSecondary },
   actionRow: { flexDirection: 'row', gap: spacing.sm },
+  takeOver: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: COLORS.warn,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  takeOverTitle: { fontFamily: fontFamily.bold, fontSize: fontSize.sm, color: '#fff' },
+  takeOverSub: { fontFamily: fontFamily.regular, fontSize: fontSize.xs, color: '#fff', marginTop: 2 },
+  handoverBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: COLORS.surface,
+    borderRadius: borderRadius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    padding: spacing.md,
+  },
+  handoverState: { fontFamily: fontFamily.medium, fontSize: fontSize.xs, marginTop: 2 },
   action: {
     flex: 1,
     alignItems: 'center',
