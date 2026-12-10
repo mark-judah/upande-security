@@ -63,7 +63,7 @@ export default function HandoverViewScreen() {
       done();
       if (r.status === 'Accepted') feedback.success('You have taken over the post.');
       else feedback.warning('Handover disputed. Your Security Head has been told.');
-      router.replace('/occurrence-book');
+      router.replace('/');
     },
     onError: (e) => feedback.error(e instanceof Error ? e.message : 'Could not save'),
   });

@@ -95,8 +95,9 @@ export default function HomeScreen() {
   const unread = useUnreadMessages().data?.unread ?? 0;
   const isHost = useIsHost();
   const waitingForMe = useMyVisits(isHost).data?.waiting.length ?? 0;
-  // Shift handover sits on Home so it is done at every change of shift, not
-  // hunted for in the menu. Same query key as the Occurrence Book screen.
+  // Shift handover lives on Home only: hand over, and take over what is
+  // waiting. The Occurrence Book itself is written by the server (incidents,
+  // handovers) and read by Security Heads, not by guards.
   const obOn = useOccurrenceBookOn();
   const handovers = useQuery({
     queryKey: ['handovers', 'mine'],
@@ -203,8 +204,7 @@ export default function HomeScreen() {
               <Ionicons name="chevron-forward" size={18} color="#fff" />
             </Pressable>
           ))}
-          <View style={s.actionRow}>
-            <Pressable
+          <Pressable
               onPress={() => router.push('/handover')}
               style={({ pressed }) => [s.handoverBtn, pressed && { opacity: 0.7 }]}
             >
@@ -223,14 +223,6 @@ export default function HomeScreen() {
                 ) : null}
               </View>
             </Pressable>
-            <Pressable
-              onPress={() => router.push('/occurrence-book')}
-              style={({ pressed }) => [s.handoverBtn, pressed && { opacity: 0.7 }]}
-            >
-              <Ionicons name="book-outline" size={20} color={COLORS.text} />
-              <Text style={s.incidentText}>Occurrence Book</Text>
-            </Pressable>
-          </View>
         </>
       ) : null}
       {/* Hosts: their own visitors - waiting for approval, today, upcoming. */}
@@ -330,7 +322,6 @@ const s = StyleSheet.create({
   takeOverTitle: { fontFamily: fontFamily.bold, fontSize: fontSize.sm, color: '#fff' },
   takeOverSub: { fontFamily: fontFamily.regular, fontSize: fontSize.xs, color: '#fff', marginTop: 2 },
   handoverBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

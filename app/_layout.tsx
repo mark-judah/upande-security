@@ -35,7 +35,6 @@ import {
   useCanTracePipeline,
   useFeatureFlag,
   useHasCommandCenterAccess,
-  useOccurrenceBookOn,
 } from '@/lib/hooks/useSessionInfo';
 import { useDutyTracking } from '@/lib/hooks/useDutyTracking';
 import '@/lib/services/patrolTracking';
@@ -78,13 +77,6 @@ const PIPELINE_DRAWER_ITEM: DrawerItem = {
   label: 'Pipeline Trace',
   route: 'pipeline-trace',
   icon: 'water-outline',
-};
-
-// The guards' running log and end-of-shift handover (api/occurrence_book.py).
-const OCCURRENCE_BOOK_DRAWER_ITEM: DrawerItem = {
-  label: 'Occurrence Book',
-  route: 'occurrence-book',
-  icon: 'book-outline',
 };
 
 const COMMAND_CENTER_DRAWER_ITEM: DrawerItem = {
@@ -245,7 +237,6 @@ export default function RootLayout() {
                   <Stack.Screen name="command-center-corrections" />
                   <Stack.Screen name="command-center-cctv" />
                   <Stack.Screen name="command-center-handovers" />
-                  <Stack.Screen name="occurrence-book" />
                   <Stack.Screen name="handover" />
                   <Stack.Screen name="handover-view" />
                 </Stack>
@@ -282,12 +273,8 @@ function AppDrawerItems({
   const canTracePipeline = useCanTracePipeline();
   const isHost = useIsHost();
   const approvalWorkflowEnabled = useFeatureFlag('feature_visitor_approval_workflow');
-  const occurrenceBookOn = useOccurrenceBookOn();
   let drawerItems =
     isApprover && approvalWorkflowEnabled ? [...DRAWER_ITEMS, APPROVALS_DRAWER_ITEM] : DRAWER_ITEMS;
-  if (occurrenceBookOn) {
-    drawerItems = [...drawerItems, OCCURRENCE_BOOK_DRAWER_ITEM];
-  }
   if (isHost) {
     drawerItems = [...drawerItems, MY_VISITORS_DRAWER_ITEM];
   }
