@@ -1,13 +1,13 @@
 {
-  "id": "6f6e363d-5479-4007-aa69-385774d47615",
-  "createdAt": "2026-12-10T08:11:27.056Z",
+  "id": "b04aa4fb-b384-4fdc-a46f-c01e25f230ca",
+  "createdAt": "2026-12-11T04:04:56.926Z",
   "runtimeVersion": "1.3",
   "launchAsset": {
-    "hash": "r2NZjgr_14IgvS1Fx6rfD30SsaKFyXxGrDBanAmCDNc",
-    "key": "entry-32bca53c381718da79d3964ed0320b3c",
+    "hash": "mEBbHRM-weaYfco3Nf0gG3FFBntRMNm_b_u35VBD56M",
+    "key": "entry-c6359dba94398b4282f4720a6f7e368e",
     "contentType": "application/javascript",
     "fileExtension": ".hbc",
-    "url": "https://mark-judah.github.io/upande-security/ota/android/1.3/_expo/static/js/android/entry-32bca53c381718da79d3964ed0320b3c.hbc"
+    "url": "https://mark-judah.github.io/upande-security/ota/android/1.3/_expo/static/js/android/entry-c6359dba94398b4282f4720a6f7e368e.hbc"
   },
   "assets": [
     {
@@ -611,7 +611,7 @@
     "expoClient": {
       "name": "Upande Security",
       "slug": "upande-security",
-      "version": "1.3.28",
+      "version": "1.3.29",
       "orientation": "portrait",
       "icon": "./assets/images/upande_logo.png",
       "scheme": "upandesecurity",
@@ -652,7 +652,7 @@
           "android.permission.POST_NOTIFICATIONS",
           "android.permission.REQUEST_INSTALL_PACKAGES"
         ],
-        "versionCode": 5328
+        "versionCode": 5329
       },
       "web": {
         "output": "static",
@@ -751,7 +751,7 @@
         "backgroundColor": "#ffffff"
       }
     },
-    "appVersion": "1.3.28",
-    "publishedAt": "2026-12-10T08:11:27.091Z"
+    "appVersion": "1.3.29",
+    "publishedAt": "2026-12-11T04:04:56.950Z"
   }
 }
