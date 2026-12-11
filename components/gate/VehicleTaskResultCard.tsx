@@ -23,6 +23,8 @@ export type VehicleTrip = {
   driver?: string;
   driver_name?: string;
   mileage?: number;
+  /** Leaving: where it is going. */
+  destination?: string;
   /** JSON goods out (Exit) / in (Entry), and on Entry what came back. */
   goods?: string;
   goods_back?: string;
@@ -134,10 +136,15 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
     return l ? [l] : [];
   });
   const [inLines, setInLines] = useState<VehicleGoodsLine[]>([]);
+  // Where it is going: starts from the task's own blocks / farm until the
+  // guard types something else.
+  const [destination, setDestination] = useState(tasks[0]?.summary?.destination ?? '');
+  const [destinationTyped, setDestinationTyped] = useState(false);
   const [back, setBack] = useState<Record<number, GoodsBack>>({});
 
   // A different task brings its own implement: swap the pre-filled line.
   useEffect(() => {
+    if (!destinationTyped) setDestination(pickedTask?.summary?.destination ?? '');
     const next = implementLine(pickedTask);
     setOutLines((lines) => {
       const kept = lines.filter((l) => !l.item.startsWith('Implement '));
@@ -172,6 +179,10 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
           feedback.warning("Enter the driver's name");
           return;
         }
+        if (movement === 'Exit' && !destination.trim()) {
+          feedback.warning('Enter where the vehicle is going');
+          return;
+        }
         if (km !== undefined && movement === 'Entry' && openTrip?.exit_mileage && km < openTrip.exit_mileage) {
           feedback.warning(`Mileage in is below the ${openTrip.exit_mileage} km it left with`);
           return;
@@ -185,6 +196,7 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
         trip.task_name = pickedTask.reference_name;
       }
       if (movement === 'Exit') {
+        if (destination.trim()) trip.destination = destination.trim();
         trip.goods = JSON.stringify(outLines);
       } else {
         trip.goods = JSON.stringify(inLines);
@@ -373,11 +385,28 @@ export function VehicleTaskResultCard({ result, onDecide, busy, onReset }: Props
               <Row label="Task" value="No open task for this vehicle" />
             )
           ) : openTrip ? (
-            <Row label="Left on" value={openTrip.task_description || openTrip.reference_name} />
+            <>
+              <Row label="Left on" value={openTrip.task_description || openTrip.reference_name} />
+              {openTrip.destination ? <Row label="Went to" value={openTrip.destination} /> : null}
+            </>
           ) : null}
 
           {movement === 'Exit' ? (
             <>
+              <SmallLabel>Destination *</SmallLabel>
+              <TextInput
+                value={destination}
+                onChangeText={(v) => {
+                  setDestinationTyped(true);
+                  setDestination(v);
+                }}
+                placeholder="Where is it going? e.g. Saboti block SB6, Eldoret town"
+                placeholderTextColor={COLORS.textMuted}
+                editable={!busy}
+                autoCapitalize="sentences"
+                maxLength={140}
+                style={inputStyle}
+              />
               <SmallLabel>Goods going out</SmallLabel>
               <GoodsEditor lines={outLines} onChange={setOutLines} askComesBack disabled={busy} />
             </>

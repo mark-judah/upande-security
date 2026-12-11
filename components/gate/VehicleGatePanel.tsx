@@ -167,6 +167,11 @@ export function VehicleGatePanel() {
                 .join(' · ')}
             </Text>
           ) : null}
+          {verified.movement_type === 'Exit' && verified.destination ? (
+            <Text style={{ marginTop: 6, color: COLORS.textSecondary, fontSize: fontSize.sm, fontFamily: fontFamily.regular }}>
+              Going to {verified.destination}
+            </Text>
+          ) : null}
           {verified.goods_status === 'Short' ? (
             <Text style={{ marginTop: 6, color: COLORS.danger, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold }}>
               Goods short - {verified.goods_note || 'something that went out did not come back'}. The Security Head has been told.
