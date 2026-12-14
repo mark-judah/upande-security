@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useGateFarm } from '@/lib/hooks/useGateFarm';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useMutation } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import type {
   DispatchSearchHit,
   GateVerificationStatus,
   VerifyDispatchResult,
   VerifyDispatchBulkResult,
+  GoodsMatch,
 } from '@/lib/services/api';
+import { api, TRANSPORT_MODES } from '@/lib/services/api';
+import { useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
 import { useDispatchSearch } from '@/lib/hooks/useDispatchSearch';
 import { useVerifyDispatch } from '@/lib/hooks/useVerifyDispatch';
 import { useVerifyDispatchBulk } from '@/lib/hooks/useVerifyDispatchBulk';
@@ -62,6 +66,14 @@ export function DispatchGatePanel() {
   // alongside itemChecks/gateArrivalTime.
   const [vehicleNo, setVehicleNo] = useState('');
   const [driverName, setDriverName] = useState('');
+  // Set when the scan is a farm transfer or purchase return, not a dispatch.
+  const [goods, setGoods] = useState<GoodsMatch | null>(null);
+  const [carrierId, setCarrierId] = useState('');
+  const [carrierPhone, setCarrierPhone] = useState('');
+  const [mode, setMode] = useState<string | null>(null);
+  const [missMessage, setMissMessage] = useState<string | null>(null);
+  const transfersOn = useFeatureFlagOn('feature_farm_transfers');
+  const returnsOn = useFeatureFlagOn('feature_purchase_returns');
 
   const feedback = useFeedback();
   const ownFarm = useGateFarm().farm;
@@ -70,6 +82,15 @@ export function DispatchGatePanel() {
   const search = useDispatchSearch();
   const verify = useVerifyDispatch();
   const verifyBulk = useVerifyDispatchBulk();
+  const recordGoods = useMutation({ mutationFn: api.recordGoodsMovement });
+
+  function clearGoods() {
+    setGoods(null);
+    setCarrierId('');
+    setCarrierPhone('');
+    setMode(null);
+    setMissMessage(null);
+  }
 
   const pendingScannedDispatch = useGateStore((s) => s.pendingScannedDispatch);
   const setPendingScannedDispatch = useGateStore((s) => s.setPendingScannedDispatch);
@@ -83,6 +104,7 @@ export function DispatchGatePanel() {
     setGateArrivalTime(null);
     setVehicleNo('');
     setDriverName('');
+    clearGoods();
   }
 
   async function runSearch(reference: string) {
@@ -93,6 +115,7 @@ export function DispatchGatePanel() {
     setGateArrivalTime(null);
     setVehicleNo('');
     setDriverName('');
+    clearGoods();
     try {
       const result = await search.mutateAsync(reference);
       if (result.found) {
@@ -100,9 +123,38 @@ export function DispatchGatePanel() {
         setGateArrivalTime(new Date().toISOString());
         setVehicleNo(result.vehicle_no || '');
         setDriverName(result.driver_name || '');
-      } else {
-        setNotFoundQuery(reference);
+        return;
       }
+      if (transfersOn || returnsOn) {
+        // Not a dispatch: it may be a farm transfer or a purchase return.
+        const g = await api.searchGoodsMovement(reference);
+        if (!('error' in g)) {
+          setGoods(g);
+          setFound({
+            found: true,
+            reference_doctype: g.reference_doctype,
+            reference_name: g.reference_name,
+            vehicle_no: g.vehicle_no || '',
+            driver_name: g.driver_name || '',
+            dispatch_datetime: g.dispatch_datetime || '',
+            farm: g.from_farm && g.to_farm ? `${g.from_farm} → ${g.to_farm}` : g.from_farm || '',
+            items_summary: g.items_summary || '',
+            source_status: g.source_status || '',
+            is_authorized: true,
+            expected_items: g.expected_items,
+          });
+          setGateArrivalTime(new Date().toISOString());
+          setVehicleNo(g.vehicle_no || '');
+          setDriverName(g.driver_name || '');
+          setCarrierId(g.carrier_id_number || '');
+          setCarrierPhone(g.carrier_phone || '');
+          setMode(g.mode_of_transport || null);
+          return;
+        }
+        // A transfer/return that was found but cannot pass here says why.
+        if (!g.error.startsWith('No farm transfer')) setMissMessage(g.error);
+      }
+      setNotFoundQuery(reference);
     } catch (e) {
       feedback.error(e instanceof Error ? e.message : 'Dispatch lookup failed');
     }
@@ -150,6 +202,40 @@ export function DispatchGatePanel() {
       },
       []
     );
+    if (goods) {
+      if (status === 'Verified' && !driverName.trim()) {
+        feedback.warning('Enter who is carrying the goods');
+        return;
+      }
+      try {
+        const result = await recordGoods.mutateAsync({
+          reference: goods.reference_name,
+          gate_verification_status: status,
+          remarks: remarks || undefined,
+          item_checks: item_checks.length > 0 ? item_checks : undefined,
+          gate_arrival_time: gateArrivalTime || undefined,
+          vehicle_no: vehicleNo.trim() || undefined,
+          carried_by: driverName.trim() || undefined,
+          carrier_id_number: carrierId.trim() || undefined,
+          carrier_phone: carrierPhone.trim() || undefined,
+          mode_of_transport: mode || undefined,
+          gate: gate ?? undefined,
+        });
+        const what = goods.movement_type === 'Purchase Return' ? 'Return' : 'Transfer';
+        if (status === 'Verified') {
+          feedback.success(`${what} ${result.reference_name} ${result.direction === 'Arrival' ? 'received' : 'released'} ✓`);
+        } else {
+          feedback.warning(`${what} ${result.reference_name} stopped at the gate`);
+        }
+        if (result.shortfall_incident) feedback.warning(`Shortfall — Incident ${result.shortfall_incident} filed`);
+        setFound(null);
+        setItemChecks({});
+        setVerified(result);
+      } catch (e) {
+        feedback.error(e instanceof Error ? e.message : 'Could not record the movement');
+      }
+      return;
+    }
     try {
       const result = await verify.mutateAsync({
         input: {
@@ -319,10 +405,36 @@ export function DispatchGatePanel() {
       ) : found ? (
         <>
           <GatePicker farm={ownFarm} value={gate} onChange={setGate} label="Gate" />
+          {goods ? (
+            <View
+              style={{
+                backgroundColor: '#EFF6FF',
+                borderRadius: borderRadius.md,
+                padding: 12,
+                marginTop: spacing.sm,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons
+                name={goods.direction === 'Arrival' ? 'arrow-down-circle' : 'arrow-up-circle'}
+                size={22}
+                color={COLORS.text}
+              />
+              <Text style={{ marginLeft: 10, flex: 1, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.text }}>
+                {goods.movement_type === 'Purchase Return'
+                  ? `Purchase return — LEAVING ${goods.from_farm || ''}`
+                  : goods.direction === 'Arrival'
+                    ? `Farm transfer — ARRIVING from ${goods.from_farm}`
+                    : `Farm transfer — LEAVING for ${goods.to_farm}`}
+              </Text>
+            </View>
+          ) : null}
           <DispatchResultCard
             result={found}
             onDecide={onDecide}
-            busy={verify.isPending}
+            busy={verify.isPending || recordGoods.isPending}
+            driverLabel={goods ? 'Carried By' : undefined}
             onReset={reset}
             itemCheckValues={itemChecks}
             onItemCheckChange={onItemCheckChange}
@@ -331,7 +443,65 @@ export function DispatchGatePanel() {
             driverName={driverName}
             onDriverNameChange={setDriverName}
           />
-          {(found.related_by_vehicle?.length ?? 0) > 0 ? (
+          {goods ? (
+            <View style={{ backgroundColor: COLORS.surfaceAlt, borderRadius: borderRadius.md, padding: 14, gap: spacing.sm }}>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                {[
+                  { label: 'ID Number', value: carrierId, set: setCarrierId, kb: 'number-pad' as const },
+                  { label: 'Phone', value: carrierPhone, set: setCarrierPhone, kb: 'phone-pad' as const },
+                ].map((f) => (
+                  <View key={f.label} style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: fontFamily.semiBold, fontSize: fontSize.xs, color: COLORS.textMuted, marginBottom: 4 }}>
+                      {f.label}
+                    </Text>
+                    <TextInput
+                      value={f.value}
+                      onChangeText={f.set}
+                      keyboardType={f.kb}
+                      editable={!recordGoods.isPending}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: COLORS.border,
+                        borderRadius: borderRadius.sm,
+                        paddingHorizontal: spacing.sm + 2,
+                        paddingVertical: spacing.sm - 2,
+                        fontSize: fontSize.md,
+                        color: COLORS.text,
+                      }}
+                    />
+                  </View>
+                ))}
+              </View>
+              <Text style={{ fontFamily: fontFamily.semiBold, fontSize: fontSize.xs, color: COLORS.textMuted }}>
+                Mode of transport
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {TRANSPORT_MODES.map((m) => {
+                  const on = mode === m;
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      onPress={() => setMode(on ? null : m)}
+                      accessibilityRole="button"
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: borderRadius.full,
+                        borderWidth: 1,
+                        borderColor: on ? COLORS.text : COLORS.border,
+                        backgroundColor: on ? COLORS.text : COLORS.surface,
+                      }}
+                    >
+                      <Text style={{ fontSize: fontSize.xs, fontFamily: fontFamily.semiBold, color: on ? COLORS.surface : COLORS.text }}>
+                        {m}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+          {!goods && (found.related_by_vehicle?.length ?? 0) > 0 ? (
             <DispatchRelatedVerify
               key={found.reference_name}
               items={found.related_by_vehicle ?? []}
@@ -361,7 +531,7 @@ export function DispatchGatePanel() {
                 flex: 1,
               }}
             >
-              No dispatch document found for &quot;{notFoundQuery}&quot;
+              {missMessage ?? `No dispatch document found for "${notFoundQuery}"`}
             </Text>
           </View>
           <TouchableOpacity

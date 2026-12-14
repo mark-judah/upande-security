@@ -52,7 +52,7 @@ import {
   type PassengerDraft,
 } from '@/components/gate/PassengersItemsSection';
 import { useFeedback } from '@/lib/hooks/useFeedback';
-import { useFeatureFlag } from '@/lib/hooks/useSessionInfo';
+import { useFeatureFlag, useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
 import { GatePicker } from '@/components/gate/GatePicker';
 import { ContractorBadgeScanPanel } from '@/components/gate/ContractorBadgeScanPanel';
 import { VisitorBadgeScanPanel } from '@/components/gate/VisitorBadgeScanPanel';
@@ -143,7 +143,11 @@ export default function GateTab() {
   // Per-instance feature flags — hide the corresponding chip/panel entirely
   // (not just disable) when an instance doesn't want that feature.
   const contractorCheckinEnabled = useFeatureFlag('feature_contractor_checkin');
-  const gateDispatchEnabled = useFeatureFlag('feature_gate_dispatch');
+  // The Dispatch screen also takes farm transfers and purchase returns.
+  const dispatchFlag = useFeatureFlag('feature_gate_dispatch');
+  const transfersFlag = useFeatureFlagOn('feature_farm_transfers');
+  const returnsFlag = useFeatureFlagOn('feature_purchase_returns');
+  const gateDispatchEnabled = dispatchFlag || transfersFlag || returnsFlag;
   const gateReceivingEnabled = useFeatureFlag('feature_gate_receiving');
   const vehicleGateEnabled = useFeatureFlag('feature_vehicle_gate_tracking');
   const visitorBadgesEnabled = useFeatureFlag('feature_visitor_badges');

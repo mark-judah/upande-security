@@ -173,6 +173,10 @@ export type SecurityFeatureFlags = {
   /** Occurrence Book & shift handover; absent on servers without it. */
   feature_occurrence_book?: boolean;
   feature_gate_dispatch: boolean;
+  /** Off by default. Farm-to-farm transfers and purchase returns, scanned
+   *  on the Dispatch screen (upande_security.api.gate_goods_movement). */
+  feature_farm_transfers?: boolean;
+  feature_purchase_returns?: boolean;
   feature_gate_receiving: boolean;
   feature_vehicle_stickers: boolean;
   feature_visitor_badges: boolean;
@@ -1302,6 +1306,53 @@ export type DispatchSearchHit = DispatchSearchHitFields & {
 };
 export type DispatchSearchMiss = { found: false; error: string };
 export type DispatchSearchResult = DispatchSearchHit | DispatchSearchMiss;
+
+// --- Farm transfers and purchase returns (gate_goods_movement on the
+// server). Scanned on the Dispatch screen when the number is not a dispatch:
+// a transfer is scanned out at the sending farm and in at the receiving one.
+export type GoodsMovementType = 'Farm Transfer' | 'Purchase Return';
+export type GoodsMatch = {
+  movement_type: GoodsMovementType;
+  direction: 'Exit' | 'Arrival';
+  reference_doctype: string;
+  reference_name: string;
+  from_farm?: string | null;
+  to_farm?: string | null;
+  exit_record?: string | null;
+  vehicle_no?: string | null;
+  driver_name?: string | null;
+  carrier_id_number?: string | null;
+  carrier_phone?: string | null;
+  mode_of_transport?: string | null;
+  dispatch_datetime?: string | null;
+  items_summary?: string | null;
+  source_status?: string | null;
+  expected_items: DispatchExpectedItem[];
+};
+export type GoodsSearchResult = GoodsMatch | { error: string };
+export const TRANSPORT_MODES = [
+  'Company Vehicle',
+  'Supplier Vehicle',
+  'Hired Vehicle',
+  'Tractor',
+  'Motorbike',
+  'On Foot',
+  'Courier',
+  'Other',
+] as const;
+export type RecordGoodsInput = {
+  reference: string;
+  gate_verification_status: GateVerificationStatus;
+  item_checks?: { row_id: string; actual_qty: number }[];
+  carried_by?: string;
+  carrier_id_number?: string;
+  carrier_phone?: string;
+  mode_of_transport?: string;
+  vehicle_no?: string;
+  remarks?: string;
+  gate?: string;
+  gate_arrival_time?: string;
+};
 
 export type GateVerificationStatus = 'Verified' | 'Rejected';
 
@@ -2436,6 +2487,13 @@ export const api = {
     call<DispatchSearchResult>('upande_security.api.gate_dispatch.search_dispatch_for_gate', {
       reference,
     }),
+  searchGoodsMovement: (reference: string) =>
+    call<GoodsSearchResult>('upande_security.api.gate_goods_movement.search_goods_movement', { reference }),
+  recordGoodsMovement: (input: RecordGoodsInput) =>
+    call<VerifyDispatchResult & { movement_type: GoodsMovementType; direction: 'Exit' | 'Arrival' }>(
+      'upande_security.api.gate_goods_movement.record_goods_movement',
+      input
+    ),
   verifyDispatchAtGate: (input: VerifyDispatchInput) =>
     call<VerifyDispatchResult>('upande_security.api.gate_dispatch.verify_dispatch_at_gate', input),
   // Releases every related_by_vehicle document the guard additionally

@@ -27,6 +27,8 @@ type Props = {
   onVehicleNoChange: (text: string) => void;
   driverName: string;
   onDriverNameChange: (text: string) => void;
+  /** Label for the driver box; transfers and returns say "Carried By". */
+  driverLabel?: string;
 };
 
 /**
@@ -46,6 +48,7 @@ export function DispatchResultCard({
   onVehicleNoChange,
   driverName,
   onDriverNameChange,
+  driverLabel,
 }: Props) {
   const [action, setAction] = useState<GateVerificationStatus | null>(null);
   const [remarks, setRemarks] = useState('');
@@ -159,7 +162,7 @@ export function DispatchResultCard({
               marginBottom: 4,
             }}
           >
-            Driver Name
+            {driverLabel ?? 'Driver Name'}
           </Text>
           <TextInput
             value={driverName}
