@@ -7,6 +7,7 @@ import { useIssueVisitorBadge } from '@/lib/hooks/useIssueVisitorBadge';
 import { extractBadgeNumber } from '@/lib/utils/qr';
 import { fmtTime } from '@/lib/utils/date';
 import { COLORS, spacing, borderRadius, fontFamily, fontSize } from '@/src/core/theme';
+import { PassengerBadges } from './PassengerBadges';
 
 type Props = {
   appointmentName: string;
@@ -46,44 +47,66 @@ export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedA
   // ── Host has confirmed receipt — fully done ─────────────────────
   if (hostReceivedAt) {
     return (
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          backgroundColor: '#F0FDF4',
-          borderRadius: borderRadius.md,
-          paddingHorizontal: spacing.md,
-          paddingVertical: 10,
-          marginTop: spacing.sm,
-        }}
-      >
-        <Ionicons name="checkmark-circle" size={16} color={COLORS.success} />
-        <Text style={{ color: COLORS.success, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold, marginLeft: 6, flex: 1 }}>
-          Badge #{currentBadge} — host confirmed receipt at {fmtTime(hostReceivedAt)}
-        </Text>
-      </View>
+      <>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: '#F0FDF4',
+            borderRadius: borderRadius.md,
+            paddingHorizontal: spacing.md,
+            paddingVertical: 10,
+            marginTop: spacing.sm,
+          }}
+        >
+          <Ionicons name="checkmark-circle" size={16} color={COLORS.success} />
+          <Text
+            style={{
+              color: COLORS.success,
+              fontSize: fontSize.sm,
+              fontFamily: fontFamily.semiBold,
+              marginLeft: 6,
+              flex: 1,
+            }}
+          >
+            Badge #{currentBadge} — host confirmed receipt at {fmtTime(hostReceivedAt)}
+          </Text>
+        </View>
+        <PassengerBadges appointmentName={appointmentName} />
+      </>
     );
   }
 
   // ── Badge issued, waiting on host to scan ───────────────────────
   if (currentBadge) {
     return (
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          backgroundColor: '#FFFBEB',
-          borderRadius: borderRadius.md,
-          paddingHorizontal: spacing.md,
-          paddingVertical: 10,
-          marginTop: spacing.sm,
-        }}
-      >
-        <Ionicons name="time-outline" size={16} color={COLORS.warn} />
-        <Text style={{ color: COLORS.warn, fontSize: fontSize.sm, fontFamily: fontFamily.semiBold, marginLeft: 6, flex: 1 }}>
-          Badge #{currentBadge} issued — waiting for host to scan and confirm receipt.
-        </Text>
-      </View>
+      <>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: '#FFFBEB',
+            borderRadius: borderRadius.md,
+            paddingHorizontal: spacing.md,
+            paddingVertical: 10,
+            marginTop: spacing.sm,
+          }}
+        >
+          <Ionicons name="time-outline" size={16} color={COLORS.warn} />
+          <Text
+            style={{
+              color: COLORS.warn,
+              fontSize: fontSize.sm,
+              fontFamily: fontFamily.semiBold,
+              marginLeft: 6,
+              flex: 1,
+            }}
+          >
+            Badge #{currentBadge} issued — waiting for host to scan and confirm receipt.
+          </Text>
+        </View>
+        <PassengerBadges appointmentName={appointmentName} />
+      </>
     );
   }
 
@@ -97,10 +120,24 @@ export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedA
         padding: spacing.md,
       }}
     >
-      <Text style={{ fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.text, marginBottom: spacing.sm }}>
+      <Text
+        style={{
+          fontFamily: fontFamily.semiBold,
+          fontSize: fontSize.sm,
+          color: COLORS.text,
+          marginBottom: spacing.sm,
+        }}
+      >
         Issue visitor badge
       </Text>
-      <Text style={{ color: '#B45309', fontSize: fontSize.xs, fontFamily: fontFamily.semiBold, marginBottom: spacing.sm }}>
+      <Text
+        style={{
+          color: '#B45309',
+          fontSize: fontSize.xs,
+          fontFamily: fontFamily.semiBold,
+          marginBottom: spacing.sm,
+        }}
+      >
         Tell the visitor: a lost badge is charged KES 300.
       </Text>
       <TouchableOpacity
@@ -125,11 +162,17 @@ export function IssueVisitorBadge({ appointmentName, currentBadge, hostReceivedA
         }}
       >
         <Ionicons name="qr-code-outline" size={18} color={COLORS.textOnPrimary} />
-        <Text style={{ color: COLORS.textOnPrimary, fontFamily: fontFamily.semiBold, marginLeft: 6, letterSpacing: 0.5 }}>
+        <Text
+          style={{
+            color: COLORS.textOnPrimary,
+            fontFamily: fontFamily.semiBold,
+            marginLeft: 6,
+            letterSpacing: 0.5,
+          }}
+        >
           SCAN BADGE QR
         </Text>
       </TouchableOpacity>
-
     </View>
   );
 }

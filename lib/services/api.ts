@@ -677,8 +677,17 @@ export type CheckOutResult = {
 };
 export type IssueVisitorBadgeResult = {
   badge_number: number;
+  /** Set when the badge went to a passenger of the visit. */
+  holder_name?: string | null;
   company: string;
   confirm_url: string;
+};
+/** Badges given to a visitor's passengers, and the passenger names recorded
+ * on the visit (suggestions for the next badge). */
+export type VisitPassengerBadges = {
+  badges: { name: string; badge_number: number; farm: string; holder_name: string | null; status: string }[];
+  passenger_names: { full_name: string; id_number?: string | null }[];
+  passengers: number;
 };
 export type CreateWalkInResult = {
   name: string;
@@ -2333,12 +2342,19 @@ export const api = {
     call<CheckOutResult>('check_out_visitor', { name, exit_gate }),
   // `reference` is the scanned QR: it names the badge's farm, since every
   // farm numbers its badges from 1 (Karen 5 and Kapkolia 5 are different cards).
-  issueVisitorBadge: (name: string, badge_number: string, reference?: string) =>
+  issueVisitorBadge: (
+    name: string,
+    badge_number: string,
+    reference?: string,
+    holder?: { holder_name: string; holder_id_number?: string }
+  ) =>
     call<IssueVisitorBadgeResult>('issue_visitor_badge', {
       name,
       badge_number,
       ...(reference ? { reference } : {}),
+      ...(holder ?? {}),
     }),
+  visitPassengerBadges: (name: string) => call<VisitPassengerBadges>('upande_security.api.security_api.visit_passenger_badges', { name }),
   createWalkIn: (input: CreateWalkInInput) =>
     call<CreateWalkInResult>('create_walk_in', input),
 
