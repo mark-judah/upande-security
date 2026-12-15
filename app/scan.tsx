@@ -133,10 +133,14 @@ export default function ScanModal() {
     } else if (intent === 'visitorBadge') {
       setPendingScannedVisitorBadge(data);
     } else if (intent === 'gateBadge') {
-      // The Gate screen's one Scan badge button: a visitor badge's QR opens
-      // /visitor-received; anything else goes to the contractor badge check,
+      // The Gate screen's one Scan button: a visitor badge's QR opens
+      // /visitor-received; a contractor badge is .../app/gate-badge/<name>;
+      // any other document link (.../app/<doctype>/<name>: delivery note,
+      // farm transfer, purchase return) goes to the Dispatch check, which
+      // the Gate screen opens for it. Anything else: contractor badge check,
       // which says plainly when it is not a contractor badge either.
       if (/visitor-received/i.test(data)) setPendingScannedVisitorBadge(data);
+      else if (/\/app\/(?!gate-badge\/)[a-z0-9-]+\/[^/]+/i.test(data)) setPendingScannedDispatch(data);
       else setPendingScannedContractorBadge(data);
     } else if (intent === 'checkpoint') {
       setPendingScannedCheckpoint(data);
@@ -185,7 +189,7 @@ export default function ScanModal() {
                           : intent === 'visitorBadge'
                             ? "Scan the visitor's badge"
                           : intent === 'gateBadge'
-                            ? 'Scan the visitor or contractor badge'
+                            ? 'Scan a badge or a document QR'
                           : intent === 'checkpoint' || intent === 'checkpointSetup'
                             ? 'Scan the checkpoint QR'
                             : intent === 'pipeline' || intent === 'pipelineSetup'

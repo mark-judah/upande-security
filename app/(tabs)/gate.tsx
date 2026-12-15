@@ -185,6 +185,12 @@ export default function GateTab() {
 
   const feedback = useFeedback();
 
+  // A document scanned with the Scan button opens the Dispatch check, which
+  // then reads the scan (DispatchGatePanel consumes pendingScannedDispatch).
+  const pendingScannedDispatchDoc = useGateStore((s) => s.pendingScannedDispatch);
+  useEffect(() => {
+    if (pendingScannedDispatchDoc && gateDispatchEnabled) setSelectedType(CheckInType.Dispatch);
+  }, [pendingScannedDispatchDoc, gateDispatchEnabled]);
   const pendingScannedIdCard = useGateStore((s) => s.pendingScannedIdCard);
   const setPendingScannedIdCard = useGateStore((s) => s.setPendingScannedIdCard);
   const setScanIdContext = useGateStore((s) => s.setScanIdContext);
@@ -711,8 +717,8 @@ export default function GateTab() {
             style={s.scanBadge}
           >
             <Ionicons name="qr-code-outline" size={18} color={COLORS.primary} />
-            <Text style={s.scanBadgeText}>Scan badge</Text>
-            <Text style={s.scanBadgeHint}>visitor or contractor - in, out or return</Text>
+            <Text style={s.scanBadgeText}>Scan</Text>
+            <Text style={s.scanBadgeHint}>badge, dispatch, transfer or return</Text>
           </TouchableOpacity>
           <VisitorBadgeScanPanel />
           <ContractorBadgeScanPanel />
