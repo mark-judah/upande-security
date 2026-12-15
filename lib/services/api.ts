@@ -2354,6 +2354,12 @@ export const api = {
       ...(reference ? { reference } : {}),
       ...(holder ?? {}),
     }),
+  /** One passenger leaves for good: their badge comes back, the visit stays open. */
+  passengerLeaves: (appointment: string, badge: string) =>
+    call<{ badge_number: number; holder_name: string | null; badge_status: string; return_badge_to: string | null }>(
+      'upande_security.api.visitor_route.passenger_leaves',
+      { appointment, badge }
+    ),
   visitPassengerBadges: (name: string) => call<VisitPassengerBadges>('upande_security.api.security_api.visit_passenger_badges', { name }),
   createWalkIn: (input: CreateWalkInInput) =>
     call<CreateWalkInResult>('create_walk_in', input),

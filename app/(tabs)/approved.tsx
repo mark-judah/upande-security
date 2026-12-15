@@ -17,6 +17,7 @@ import type { ApprovedAppointmentRow } from '@/lib/services/api';
 import { COLORS, fontFamily, fontSize, spacing, borderRadius } from '@/src/core/theme';
 import { Button } from '@/src/core/ui/Button';
 import { IssueVisitorBadge } from '@/components/gate/IssueVisitorBadge';
+import { PassengerBadges } from '@/components/gate/PassengerBadges';
 import { VISITOR_BADGE_ENABLED } from '@/constants/featureFlags';
 import { useFeatureFlag } from '@/lib/hooks/useSessionInfo';
 import { Segmented } from '@/src/core/ui/Segmented';
@@ -162,6 +163,10 @@ function ApprovedCard({
             currentBadge={item.custom_visitor_badge_number ?? undefined}
             hostReceivedAt={hostReceiptEnabled ? item.custom_host_received_time : undefined}
           />
+        ) : null}
+
+        {isCheckedIn && requiresBadge && item.custom_visitor_badge_number ? (
+          <PassengerBadges appointmentName={item.name} checkedIn />
         ) : null}
 
         {isCheckedIn && steppedOut ? (

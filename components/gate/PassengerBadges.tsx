@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { Alert, View, Text, TextInput, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/services/api';
 import { useGateStore } from '@/lib/stores/gateStore';
 import { useIssueVisitorBadge } from '@/lib/hooks/useIssueVisitorBadge';
@@ -23,9 +23,18 @@ let scanningCard: object | null = null;
  * passenger on the same visit, with the passenger's name. Shown once the
  * visitor has their own badge. All come back at checkout.
  */
-export function PassengerBadges({ appointmentName }: { appointmentName: string }) {
+export function PassengerBadges({
+  appointmentName,
+  checkedIn = false,
+}: {
+  appointmentName: string;
+  /** Checked-in visit: each passenger can leave on their own ("Left"). */
+  checkedIn?: boolean;
+}) {
   const [name, setName] = useState('');
   const [idNumber, setIdNumber] = useState('');
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const qc = useQueryClient();
   const me = useRef({});
   const feedback = useFeedback();
   const issueBadge = useIssueVisitorBadge();
@@ -44,7 +53,12 @@ export function PassengerBadges({ appointmentName }: { appointmentName: string }
 
   useEffect(() => {
     const { pendingScannedBadge: scanned, badgeScanTarget } = useGateStore.getState();
-    if (!scanned || badgeScanTarget !== passengerTarget(appointmentName) || scanningCard !== me.current) return;
+    if (
+      !scanned ||
+      badgeScanTarget !== passengerTarget(appointmentName) ||
+      scanningCard !== me.current
+    )
+      return;
     scanningCard = null;
     setPendingScannedBadge(null);
     setBadgeScanTarget(null);
@@ -66,6 +80,40 @@ export function PassengerBadges({ appointmentName }: { appointmentName: string }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingScannedBadge]);
+
+  function confirmLeaves(badge: {
+    name: string;
+    badge_number: number;
+    holder_name: string | null;
+  }) {
+    const who = badge.holder_name || 'This passenger';
+    Alert.alert(
+      `${who} is leaving?`,
+      `Collect badge #${badge.badge_number}. The visit stays open for the others.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Left - badge collected',
+          onPress: async () => {
+            setLeaving(badge.name);
+            try {
+              const r = await api.passengerLeaves(appointmentName, badge.name);
+              feedback.success(
+                r.return_badge_to
+                  ? `${who} left. Send badge #${r.badge_number} back to ${r.return_badge_to}.`
+                  : `${who} left - badge #${r.badge_number} back in stock`,
+              );
+              qc.invalidateQueries({ queryKey: ['passenger-badges', appointmentName] });
+            } catch (e) {
+              feedback.error(e instanceof Error ? e.message : 'Could not record that');
+            } finally {
+              setLeaving(null);
+            }
+          },
+        },
+      ],
+    );
+  }
 
   // A server without passenger badges (before upande_security 1.58) has no
   // visit_passenger_badges: show nothing rather than a box that fails.
@@ -100,6 +148,7 @@ export function PassengerBadges({ appointmentName }: { appointmentName: string }
           <Text
             style={{
               marginLeft: 6,
+              flex: 1,
               fontSize: fontSize.sm,
               color: COLORS.text,
               fontFamily: fontFamily.medium,
@@ -107,6 +156,31 @@ export function PassengerBadges({ appointmentName }: { appointmentName: string }
           >
             #{b.badge_number} — {b.holder_name || 'Passenger'}
           </Text>
+          {checkedIn ? (
+            <TouchableOpacity
+              onPress={() => confirmLeaves(b)}
+              disabled={leaving != null}
+              accessibilityRole="button"
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: borderRadius.full,
+                borderWidth: 1,
+                borderColor: COLORS.warn,
+                opacity: leaving === b.name ? 0.5 : 1,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: fontSize.xs,
+                  color: COLORS.warn,
+                  fontFamily: fontFamily.semiBold,
+                }}
+              >
+                Left
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ))}
       {suggestions.length > 0 ? (
