@@ -11,7 +11,6 @@ import type {
   GoodsMatch,
 } from '@/lib/services/api';
 import { api, TRANSPORT_MODES } from '@/lib/services/api';
-import { useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
 import { useDispatchSearch } from '@/lib/hooks/useDispatchSearch';
 import { useVerifyDispatch } from '@/lib/hooks/useVerifyDispatch';
 import { useVerifyDispatchBulk } from '@/lib/hooks/useVerifyDispatchBulk';
@@ -72,8 +71,6 @@ export function DispatchGatePanel() {
   const [carrierPhone, setCarrierPhone] = useState('');
   const [mode, setMode] = useState<string | null>(null);
   const [missMessage, setMissMessage] = useState<string | null>(null);
-  const transfersOn = useFeatureFlagOn('feature_farm_transfers');
-  const returnsOn = useFeatureFlagOn('feature_purchase_returns');
 
   const feedback = useFeedback();
   const ownFarm = useGateFarm().farm;
@@ -125,8 +122,10 @@ export function DispatchGatePanel() {
         setDriverName(result.driver_name || '');
         return;
       }
-      if (transfersOn || returnsOn) {
+      {
         // Not a dispatch: it may be a farm transfer or a purchase return.
+        // Always asked - the session's feature flags can be stale; the server
+        // says when they are off, and that reads as a plain miss.
         const g = await api.searchGoodsMovement(reference);
         if (!('error' in g)) {
           setGoods(g);
@@ -152,7 +151,7 @@ export function DispatchGatePanel() {
           return;
         }
         // A transfer/return that was found but cannot pass here says why.
-        if (!g.error.startsWith('No farm transfer')) setMissMessage(g.error);
+        if (!g.error.startsWith('No farm transfer') && !g.error.includes('not switched on')) setMissMessage(g.error);
       }
       setNotFoundQuery(reference);
     } catch (e) {
