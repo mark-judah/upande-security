@@ -113,50 +113,61 @@ export function DispatchGatePanel() {
     setVehicleNo('');
     setDriverName('');
     clearGoods();
+    // The API helper throws when a reply carries an "error" - a miss is one
+    // ("No dispatch document found for that reference."), so a throw here
+    // is a miss and must still fall through to transfers and returns.
+    let result: Awaited<ReturnType<typeof search.mutateAsync>> | null = null;
     try {
-      const result = await search.mutateAsync(reference);
-      if (result.found) {
-        setFound(result);
-        setGateArrivalTime(new Date().toISOString());
-        setVehicleNo(result.vehicle_no || '');
-        setDriverName(result.driver_name || '');
-        return;
-      }
-      {
-        // Not a dispatch: it may be a farm transfer or a purchase return.
-        // Always asked - the session's feature flags can be stale; the server
-        // says when they are off, and that reads as a plain miss.
-        const g = await api.searchGoodsMovement(reference);
-        if (!('error' in g)) {
-          setGoods(g);
-          setFound({
-            found: true,
-            reference_doctype: g.reference_doctype,
-            reference_name: g.reference_name,
-            vehicle_no: g.vehicle_no || '',
-            driver_name: g.driver_name || '',
-            dispatch_datetime: g.dispatch_datetime || '',
-            farm: g.from_farm && g.to_farm ? `${g.from_farm} → ${g.to_farm}` : g.from_farm || '',
-            items_summary: g.items_summary || '',
-            source_status: g.source_status || '',
-            is_authorized: true,
-            expected_items: g.expected_items,
-          });
-          setGateArrivalTime(new Date().toISOString());
-          setVehicleNo(g.vehicle_no || '');
-          setDriverName(g.driver_name || '');
-          setCarrierId(g.carrier_id_number || '');
-          setCarrierPhone(g.carrier_phone || '');
-          setMode(g.mode_of_transport || null);
-          return;
-        }
-        // A transfer/return that was found but cannot pass here says why.
-        if (!g.error.startsWith('No farm transfer') && !g.error.includes('not switched on')) setMissMessage(g.error);
-      }
-      setNotFoundQuery(reference);
-    } catch (e) {
-      feedback.error(e instanceof Error ? e.message : 'Dispatch lookup failed');
+      result = await search.mutateAsync(reference);
+    } catch {
+      result = null;
     }
+    if (result?.found) {
+      setFound(result);
+      setGateArrivalTime(new Date().toISOString());
+      setVehicleNo(result.vehicle_no || '');
+      setDriverName(result.driver_name || '');
+      return;
+    }
+    // Not a dispatch: it may be a farm transfer or a purchase return. Always
+    // asked - the session's feature flags can be stale; the server says when
+    // they are off, and that reads as a plain miss.
+    let g: Awaited<ReturnType<typeof api.searchGoodsMovement>> | null = null;
+    let goodsError = '';
+    try {
+      g = await api.searchGoodsMovement(reference);
+    } catch (e) {
+      goodsError = e instanceof Error ? e.message : '';
+    }
+    if (g && !('error' in g)) {
+      setGoods(g);
+      setFound({
+        found: true,
+        reference_doctype: g.reference_doctype,
+        reference_name: g.reference_name,
+        vehicle_no: g.vehicle_no || '',
+        driver_name: g.driver_name || '',
+        dispatch_datetime: g.dispatch_datetime || '',
+        farm: g.from_farm && g.to_farm ? `${g.from_farm} → ${g.to_farm}` : g.from_farm || '',
+        items_summary: g.items_summary || '',
+        source_status: g.source_status || '',
+        is_authorized: true,
+        expected_items: g.expected_items,
+      });
+      setGateArrivalTime(new Date().toISOString());
+      setVehicleNo(g.vehicle_no || '');
+      setDriverName(g.driver_name || '');
+      setCarrierId(g.carrier_id_number || '');
+      setCarrierPhone(g.carrier_phone || '');
+      setMode(g.mode_of_transport || null);
+      return;
+    }
+    if (g && 'error' in g) goodsError = g.error;
+    // A transfer/return that was found but cannot pass here says why.
+    if (goodsError && !goodsError.startsWith('No farm transfer') && !goodsError.includes('not switched on')) {
+      setMissMessage(goodsError);
+    }
+    setNotFoundQuery(reference);
   }
 
   function onManualSearch() {
