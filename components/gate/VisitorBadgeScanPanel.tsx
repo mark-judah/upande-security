@@ -153,9 +153,20 @@ export function VisitorBadgeScanPanel() {
               color={COLORS.success}
             />
             <Text style={{ marginLeft: 10, flex: 1, fontFamily: fontFamily.semiBold, fontSize: fontSize.md, color: COLORS.success }}>
-              {shown.done ? `Checked out at ${shown.farm}` : `${shown.direction} recorded at ${shown.farm}`}
+              {shown.done
+                ? `Checked out at ${shown.farm}`
+                : shown.direction === 'Exit'
+                  ? `Stepped out of ${shown.farm}`
+                  : shown.direction === 'Entry'
+                    ? `Back in ${shown.farm}`
+                    : `${shown.direction} recorded at ${shown.farm}`}
             </Text>
           </View>
+          {!shown.done && shown.direction === 'Exit' ? (
+            <Text style={{ marginTop: 4, color: COLORS.text, fontSize: fontSize.sm, fontFamily: fontFamily.regular }}>
+              They keep the badge. Scan it again when they come back. The visit stays open.
+            </Text>
+          ) : null}
           <Text style={{ marginTop: 6, color: COLORS.text, fontSize: fontSize.sm, fontFamily: fontFamily.regular }}>
             {shown.visit.visitor}
             {shown.visit.host ? ` · visiting ${shown.visit.host}` : ''}
@@ -203,7 +214,7 @@ export function VisitorBadgeScanPanel() {
                 <Ionicons name="exit-outline" size={18} color={COLORS.danger} />
               )}
               <Text style={{ marginLeft: 6, color: COLORS.danger, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm }}>
-                Final exit - collect badge
+                Leaving for good - final exit, collect badge
               </Text>
             </TouchableOpacity>
           )}
