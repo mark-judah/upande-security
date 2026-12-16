@@ -9,6 +9,7 @@ import { Button } from '@/src/core/ui/Button';
 import { useToast } from '@/src/core/ui/Toast';
 import { useAuthStore } from '@/src/core/auth/store';
 import * as Biometric from '@/src/core/biometric';
+import { pendingCount, uploadDebugLog } from '@/lib/services/debugLog';
 import { COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 export default function SettingsScreen() {
@@ -23,11 +24,27 @@ export default function SettingsScreen() {
 
   const [moduleReady, setModuleReady] = useState(false);
   const [hardwareReady, setHardwareReady] = useState(false);
+  const [debugPending, setDebugPending] = useState(0);
+  const [sendingDebug, setSendingDebug] = useState(false);
 
   useEffect(() => {
     setModuleReady(Biometric.isModuleAvailable());
     Biometric.isAvailable().then(setHardwareReady);
+    pendingCount().then(setDebugPending).catch(() => {});
   }, []);
+
+  const onSendDebugLog = async () => {
+    setSendingDebug(true);
+    try {
+      const sent = await uploadDebugLog(true);
+      showSuccess(sent ? `Debug log sent (${sent} entries).` : 'Nothing to send - no network problems recorded.');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Could not send the debug log.');
+    } finally {
+      setSendingDebug(false);
+      pendingCount().then(setDebugPending).catch(() => {});
+    }
+  };
 
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const runtimeVersion = (Updates.runtimeVersion as string | undefined) || appVersion;
@@ -142,6 +159,22 @@ export default function SettingsScreen() {
             </Text>
           </View>
         </View>
+      </Card>
+
+      <Card title="Support">
+        <Text style={s.rowHint}>
+          {debugPending
+            ? `${debugPending} network problem${debugPending === 1 ? '' : 's'} recorded on this phone, not yet sent.`
+            : 'No unsent network problems on this phone.'}
+        </Text>
+        <View style={{ height: spacing.sm }} />
+        <Button
+          label={sendingDebug ? 'Sending…' : 'Send debug log'}
+          variant="outline"
+          onPress={onSendDebugLog}
+          disabled={sendingDebug}
+          iconLeft="bug-outline"
+        />
       </Card>
 
       <Card title="Session">

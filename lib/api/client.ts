@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useAuthStore } from '@/lib/stores/authStore';
 import { useFarmStore } from '@/lib/stores/farmStore';
+import { markRequestStart, recordRequestFailure, recordSlowRequest } from '@/lib/services/debugLog';
 
 const api = axios.create({ timeout: 30000 });
 
@@ -43,6 +44,7 @@ api.interceptors.request.use(async (config) => {
 
   config.baseURL = baseURL;
   config.headers.Cookie = cookie;
+  markRequestStart(config);
   config.headers['Content-Type'] = config.headers['Content-Type'] || 'application/json';
   config.headers['X-Frappe-CSRF-Token'] = 'token';
 
@@ -146,6 +148,7 @@ function isSessionAlive(): Promise<boolean> {
 
 api.interceptors.response.use(
   (r) => {
+    recordSlowRequest(r.config, r.status);
     if (__DEV__) {
       console.log(
         '[api ←]',
@@ -158,6 +161,8 @@ api.interceptors.response.use(
     return r;
   },
   async (err: AxiosError) => {
+    // Debug log (lib/services/debugLog.ts): no answer, timeouts, 5xx.
+    recordRequestFailure(err);
     const status = err.response?.status;
     // Frappe answers 403 both for a dead session AND for a live user who
     // simply lacks permission on something (frappe.PermissionError). Treating
