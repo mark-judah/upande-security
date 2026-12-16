@@ -1,7 +1,7 @@
 {
   "name": "upande-security",
   "main": "expo-router/entry",
-  "version": "1.3.35",
+  "version": "1.3.36",
   "scripts": {
     "version:next": "upande-mobile-kit version",
     "version:apply": "upande-mobile-kit version --apply",
