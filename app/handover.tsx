@@ -34,6 +34,8 @@ export default function HandoverScreen() {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [picked, setPicked] = useState<HandoverSearchHit | null>(null);
+  // Not on the roster: the server knows no post, so the guard keys it in.
+  const [postText, setPostText] = useState('');
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 300);
@@ -78,7 +80,7 @@ export default function HandoverScreen() {
   }, [prep.data]);
 
   const submit = useMutation({
-    mutationFn: () => api.handoverSubmit(incoming!, items, notes.trim()),
+    mutationFn: () => api.handoverSubmit(incoming!, items, notes.trim(), prep.data?.post ? undefined : postText.trim()),
     onSuccess: (h) => {
       feedback.success(`Handed over to ${h.incoming_name}. Waiting for them to accept.`);
       qc.invalidateQueries({ queryKey: ['handovers'] });
@@ -125,6 +127,32 @@ export default function HandoverScreen() {
               {p.shift_end ? ` - ${fmtDateTime(iso(p.shift_end))}` : ''} · {p.entries.length} OB entries
             </Text>
           </View>
+
+          {!p.post ? (
+            <View style={s.card}>
+              <Text style={s.cardTitle}>Which post are you handing over?</Text>
+              <Input
+                placeholder="e.g. Main Gate, Pack House"
+                value={postText}
+                onChangeText={setPostText}
+                autoCapitalize="words"
+                maxLength={140}
+              />
+              {(p.post_options ?? []).length ? (
+                <View style={[s.conds, { flexWrap: 'wrap' }]}>
+                  {(p.post_options ?? []).map((g) => (
+                    <Pressable
+                      key={g}
+                      style={[s.cond, postText === g && s.condGood]}
+                      onPress={() => setPostText(g)}
+                    >
+                      <Text style={[s.condText, postText === g && s.condTextOn]}>{g}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           <HandoverSummaryCard summary={p.summary} />
 
@@ -287,7 +315,7 @@ export default function HandoverScreen() {
             label="Hand Over"
             iconLeft="swap-horizontal"
             onPress={() => submit.mutate()}
-            disabled={!incoming}
+            disabled={!incoming || (!p.post && !postText.trim())}
             loading={submit.isPending}
             style={{ marginTop: spacing.md }}
           />

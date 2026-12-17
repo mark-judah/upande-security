@@ -111,6 +111,8 @@ export type HandoverPrep = {
   summary: HandoverSummary;
   entries: ObEntry[];
   candidates: HandoverCandidate[];
+  /** Gates to suggest when the server knows no post (not on the roster). */
+  post_options?: string[];
   pending: Handover | null;
 };
 
@@ -2635,8 +2637,13 @@ export const api = {
   obAdd: (input: { category: string; details: string; correction_of?: string; incident?: string }) =>
     call<ObEntry>('upande_security.api.occurrence_book.add_entry', input),
   handoverPrepare: () => call<HandoverPrep>('upande_security.api.occurrence_book.prepare_handover'),
-  handoverSubmit: (incoming_user: string, items: HandoverItem[], notes: string) =>
-    call<Handover>('upande_security.api.occurrence_book.submit_handover', { incoming_user, items: JSON.stringify(items), notes }),
+  handoverSubmit: (incoming_user: string, items: HandoverItem[], notes: string, post?: string) =>
+    call<Handover>('upande_security.api.occurrence_book.submit_handover', {
+      incoming_user,
+      items: JSON.stringify(items),
+      notes,
+      ...(post ? { post } : {}),
+    }),
   /** Search the person taking over when the roster lists nobody / the wrong person. */
   handoverSearch: (query: string) =>
     call<HandoverSearchHit[]>('upande_security.api.occurrence_book.search_handover_guards', { query }),
