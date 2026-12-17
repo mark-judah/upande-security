@@ -208,43 +208,70 @@ function VisitList({
   );
 }
 
+const STAFF_VIEWS = [
+  { value: '', label: 'Everyone' },
+  { value: 'inside', label: 'Still inside' },
+  { value: 'Staff', label: 'Staff' },
+  { value: 'Contractor', label: 'Contractors' },
+  { value: 'Driver', label: 'Drivers' },
+] as const;
+
+/** Gate Movement: staff, contractors and drivers in and out. Paged and
+ *  filtered on the server (dashboard_v2.staff_movements), scoped to the
+ *  farms the user may see. */
 function StaffList({ scope }: SectionProps) {
-  const [limit, setLimit] = useState(PAGE);
+  const [view, setView] = useState<string>('');
+  const { limit, more } = useLimit([view, JSON.stringify(scope)]);
   const q = useQuery({
-    queryKey: ['ops', 'staff', scope.from_date, scope.to_date],
-    queryFn: () => api.opsStaffMovements(scope.from_date!, scope.to_date!),
+    queryKey: ['ops', 'staff', view, scope, limit],
+    queryFn: () =>
+      api.opsGateMovements({
+        ...scope,
+        party_type: view && view !== 'inside' ? view : undefined,
+        inside: view === 'inside' ? 1 : undefined,
+        page_length: limit,
+      }),
     refetchInterval: 60_000,
   });
-  // The staff endpoint takes only dates; farm and search are applied here.
-  const term = (scope.search || '').toLowerCase();
-  const rows = (q.data?.staff ?? []).filter(
-    (r) =>
-      (!scope.farm || r.farm === scope.farm) &&
-      (!term || [r.employee_name, r.employee, r.plate, r.contractor].some((x) => x && x.toLowerCase().includes(term))),
-  );
-  const inside = rows.filter((r) => r.in_time && !r.out_time).length;
+  const d = q.data;
+  const rows = d?.rows ?? [];
+  const t = (date?: string | null, time?: string | null) => (time ? when(`${date ?? ''} ${time}`.trim()) : '');
+  const options = STAFF_VIEWS.map((v) => ({
+    value: v.value,
+    label: v.label,
+    count: !d ? undefined : v.value === 'inside' ? d.inside : v.value ? d.counts[v.value] : undefined,
+  }));
   return (
     <>
-      {rows.length ? <Kpis items={[{ label: 'Movements', value: rows.length }, { label: 'Still inside', value: inside, tone: 'info' }]} /> : null}
+      <ChipRow options={options} value={view} onChange={setView} wrap />
+      {d ? (
+        <Kpis
+          items={[
+            { label: 'Movements', value: Object.values(d.counts).reduce((a, b) => a + b, 0) },
+            { label: 'Still inside', value: d.inside, tone: 'info' },
+          ]}
+        />
+      ) : null}
       <ListState
         loading={q.isLoading}
         error={q.error}
         empty={rows.length === 0}
-        emptyText="No staff movements in this period."
-        shown={Math.min(limit, rows.length)}
-        total={rows.length}
-        onMore={() => setLimit((l) => l + PAGE)}
+        emptyText="No gate movements in this period."
+        shown={rows.length}
+        total={d?.total ?? 0}
+        onMore={more}
       >
-        {rows.slice(0, limit).map((r) => (
+        {rows.map((r) => (
           <RowCard
             key={r.name}
-            icon="id-card-outline"
-            title={r.employee_name || r.employee || r.name}
-            pill={<Pill label={r.out_time ? 'Out' : 'Inside'} tone={r.out_time ? 'muted' : 'info'} />}
+            icon={r.party_type === 'Contractor' ? 'construct-outline' : r.party_type === 'Driver' ? 'car-outline' : 'id-card-outline'}
+            title={r.employee_name || r.employee || r.id_number || r.name}
+            pill={<Pill label={r.time_out ? 'Out' : 'Inside'} tone={r.time_out ? 'muted' : 'info'} />}
             lines={[
-              [r.party_type !== 'Staff' && r.party_type, r.contractor, r.employee].filter(Boolean).join(' · '),
-              `In ${when(r.in_time)}${r.entry_gate ? ` (${r.entry_gate})` : ''}${r.out_time ? ` → Out ${when(r.out_time)}${r.exit_gate ? ` (${r.exit_gate})` : ''}` : ''}`,
-              [r.farm, r.plate].filter(Boolean).join(' · '),
+              [r.party_type !== 'Staff' && r.party_type, r.employee, r.department, r.staff_category].filter(Boolean).join(' · '),
+              `In ${t(r.movement_date, r.time_in) || '-'}${r.entry_gate ? ` (${r.entry_gate})` : ''}${r.time_out ? ` → Out ${t(r.movement_date, r.time_out)}${r.exit_gate ? ` (${r.exit_gate})` : ''}` : ''}`,
+              [r.farm, r.vehicle_plate, r.sticker_owner_name && `sticker: ${r.sticker_owner_name}`].filter(Boolean).join(' · '),
+              [r.recorded_by_name && `Recorded by ${r.recorded_by_name}`, r.remarks].filter(Boolean).join(' · '),
             ]}
           />
         ))}

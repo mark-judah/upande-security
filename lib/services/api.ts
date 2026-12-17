@@ -442,6 +442,8 @@ export type ReviewVisitInput = {
   action: string;
   /** Reschedule only: "YYYY-MM-DD HH:mm:ss" server (Nairobi) time. */
   scheduled_time?: string;
+  /** Redirect to Another Host only: the new host's Employee ID. */
+  new_host?: string;
   note?: string;
 };
 
@@ -2081,6 +2083,53 @@ export type OpsGateLogKind = 'dispatch' | 'receiving' | 'vehicles';
 export type OpsGateLogRow = Record<string, string | number | null | undefined> & { name: string };
 export type OpsGateLog = { kind: OpsGateLogKind; total: number; rows: OpsGateLogRow[] };
 
+export type OpsGateMovement = {
+  name: string;
+  party_type: 'Staff' | 'Contractor' | 'Driver' | 'Visitor';
+  employee?: string | null;
+  employee_name?: string | null;
+  staff_category?: string | null;
+  department?: string | null;
+  contractor?: string | null;
+  id_number?: string | null;
+  phone?: string | null;
+  company?: string | null;
+  farm?: string | null;
+  movement_date?: string | null;
+  time_in?: string | null;
+  time_out?: string | null;
+  entry_gate?: string | null;
+  exit_gate?: string | null;
+  vehicle_plate?: string | null;
+  sticker_owner_name?: string | null;
+  recorded_by?: string | null;
+  recorded_by_name?: string | null;
+  remarks?: string | null;
+};
+export type OpsGateMovements = {
+  from_date: string;
+  to_date: string;
+  counts: Record<string, number>;
+  inside: number;
+  total: number;
+  start: number;
+  rows: OpsGateMovement[];
+};
+export type ReviewQueueVisit = {
+  name: string;
+  customer_name: string;
+  customer_phone_number?: string | null;
+  customer_organization?: string | null;
+  custom_visitor_type?: string | null;
+  custom_meet_with?: string | null;
+  host_name?: string | null;
+  scheduled_time?: string | null;
+  customer_details?: string | null;
+  workflow_state: string;
+  creation: string;
+  owner: string;
+  actions: string[];
+};
 export type OpsStaffMove = {
   name: string;
   employee?: string;
@@ -2730,6 +2779,11 @@ export const api = {
   opsGateLog: (kind: OpsGateLogKind, scope: OpsScope = {}) => call<OpsGateLog>(OPS + 'gate_log', { kind, ...scope }),
   opsStaffMovements: (from_date: string, to_date: string) =>
     call<{ staff: OpsStaffMove[] }>('upande_security.api.security_api.list_staff_movements', { from_date, to_date }),
+  opsGateMovements: (input: OpsScope & { party_type?: string; inside?: number }) =>
+    call<OpsGateMovements>(OPS + 'staff_movements', input),
+  /** Visits waiting for review that this user may act on (Security Head,
+   *  Visit Approver), with the workflow actions open to them. */
+  reviewQueue: () => call<ReviewQueueVisit[]>('upande_security.api.visit_review.review_queue'),
   opsIncidentBoard: (scope: OpsScope & { status?: string }) => call<OpsIncidentBoard>(OPS + 'incident_board', scope),
   opsIncidentDetail: (name: string) => call<OpsIncidentDetail>(OPS + 'incident_detail', { name }),
   opsUpdateIncident: (input: { name: string; status?: string; resolution?: string; corrective_actions?: string }) =>

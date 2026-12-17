@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
-import { useCanReviewHandovers, useFeatureFlagOn } from '@/lib/hooks/useSessionInfo';
+import { useCanReviewHandovers, useFeatureFlagOn, useSessionInfo } from '@/lib/hooks/useSessionInfo';
 import { api } from '@/lib/services/api';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
@@ -22,7 +22,8 @@ const ENTRIES: {
     | '/command-center-settings'
     | '/command-center-corrections'
     | '/command-center-cctv'
-    | '/command-center-handovers';
+    | '/command-center-handovers'
+    | '/command-center-visits';
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   hint: string;
@@ -33,6 +34,13 @@ const ENTRIES: {
     icon: 'grid-outline',
     title: 'Operations',
     hint: 'Every gate record, incident, alert, badge and item - and act on them',
+  },
+  {
+    key: 'visits',
+    route: '/command-center-visits',
+    icon: 'checkmark-done-outline',
+    title: 'Visit Approvals',
+    hint: 'Visits waiting for a host: approve, reject, reschedule or send to another host',
   },
   {
     key: 'shifts',
@@ -93,11 +101,24 @@ export default function CommandCenterScreen() {
   // CCTV only for people the ERP has made CCTV Viewers (cctv/tokens.py my_access).
   const cctv = useQuery({ queryKey: ['cctv-access'], queryFn: () => api.cctvAccess(), staleTime: 60_000, retry: false });
   const canReviewHandovers = useCanReviewHandovers();
+  // Visit Approvals: whoever the visit workflow lets review (Security Head,
+  // Visit Approver, System Manager). The count doubles as the check.
+  const roles = useSessionInfo().data?.roles ?? [];
+  const canReviewVisits = roles.some((r) => r === 'Security Head' || r === 'Visit Approver' || r === 'System Manager');
+  const queue = useQuery({
+    queryKey: ['visit-review-queue'],
+    queryFn: () => api.reviewQueue(),
+    enabled: canReviewVisits,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const waiting = queue.data?.length ?? 0;
   const entries = ENTRIES.filter(
     (e) =>
       (e.key !== 'corrections' || correctionsEnabled) &&
       (e.key !== 'cctv' || Boolean(cctv.data?.enabled)) &&
-      (e.key !== 'handovers' || canReviewHandovers),
+      (e.key !== 'handovers' || canReviewHandovers) &&
+      (e.key !== 'visits' || canReviewVisits),
   );
   return (
     <Screen title="Command Center">
@@ -115,7 +136,12 @@ export default function CommandCenterScreen() {
             <Ionicons name={entry.icon} size={22} color={COLORS.text} />
           </View>
           <View style={s.rowBody}>
-            <Text style={s.rowTitle}>{entry.title}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Text style={s.rowTitle}>{entry.title}</Text>
+              {entry.key === 'visits' && waiting > 0 ? (
+                <Text style={s.count}>{waiting}</Text>
+              ) : null}
+            </View>
             <Text style={s.rowHint} numberOfLines={2}>
               {entry.hint}
             </Text>
@@ -128,6 +154,18 @@ export default function CommandCenterScreen() {
 }
 
 const s = StyleSheet.create({
+  count: {
+    minWidth: 22,
+    textAlign: 'center',
+    fontFamily: fontFamily.semiBold,
+    fontSize: fontSize.xs,
+    color: '#fff',
+    backgroundColor: COLORS.danger,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    overflow: 'hidden',
+  },
   intro: {
     fontFamily: fontFamily.regular,
     fontSize: fontSize.sm,

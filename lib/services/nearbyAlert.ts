@@ -28,6 +28,8 @@ export type SosAlertPushData = {
   longitude?: number | string;
   incident_name?: string;
   distance_m?: number | string;
+  /** "Inside Block 12 (Saboti). 37 m E of Block 10." from api/sos_place.py */
+  place?: string;
 };
 
 function isSosAlertPayload(data: unknown): data is SosAlertPushData {
@@ -203,6 +205,7 @@ export function handleIncomingPush(content: unknown, tapped = false): void {
         longitude: String(data.longitude ?? ''),
         incident_name: data.incident_name ?? '',
         distance_m: String(data.distance_m ?? ''),
+        place: data.place ?? '',
       },
     });
   } catch (e) {

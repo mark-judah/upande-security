@@ -66,6 +66,38 @@ export function startLocationPing(): void {
   }, PING_INTERVAL_MS);
 }
 
+/**
+ * After this phone raises an SOS: an accurate fix every 15 s for 15 minutes,
+ * even on patrol, so responders' maps follow the guard if they move or are
+ * moved (api/sos_place.py reads it back for the SOS incident).
+ */
+const SOS_FOLLOW_MS = 15_000;
+const SOS_FOLLOW_FOR_MS = 15 * 60 * 1000;
+let _follow: ReturnType<typeof setInterval> | null = null;
+let _followUntil = 0;
+
+export function startSosFollow(): void {
+  _followUntil = Date.now() + SOS_FOLLOW_FOR_MS;
+  if (_follow) return;
+  const step = async () => {
+    if (Date.now() > _followUntil) {
+      if (_follow) clearInterval(_follow);
+      _follow = null;
+      return;
+    }
+    try {
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      await pingLocationApi({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    } catch (e) {
+      if (__DEV__) console.warn('[locationPing] sos follow failed:', e);
+    }
+  };
+  step().catch(() => {});
+  _follow = setInterval(() => {
+    step().catch(() => {});
+  }, SOS_FOLLOW_MS);
+}
+
 export function stopLocationPing(): void {
   if (_interval) {
     clearInterval(_interval);

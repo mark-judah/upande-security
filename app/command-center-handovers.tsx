@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { format, subDays } from 'date-fns';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,8 +14,9 @@ import { fmtDateTime } from '@/lib/utils/date';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
 
 // Command Center > Shift Handovers: every handover at the Security Head's
-// farms (last 2 days) - pending, accepted, disputed - and the farms' Occurrence
-// Book for the last 24 hours. Scoped by the server (User Permissions).
+// farms - pending, accepted, disputed - and the farms' Occurrence Book. Recent
+// by default (2 days / 24 hours), or any farm and day picked. Scoped by the
+// server (User Permissions).
 
 type View_ = 'handovers' | 'book';
 const STATUSES = [null, 'Pending', 'Disputed', 'Accepted', 'Cancelled'] as const;
@@ -28,12 +31,25 @@ export default function CommandCenterHandoversScreen() {
   const [view, setView] = useState<View_>('handovers');
   const isHead = useIsSecurityHead();
   const [status, setStatus] = useState<string | null>(null);
+  const [farm, setFarm] = useState('');
+  const [date, setDate] = useState<string | null>(null); // yyyy-MM-dd, null = recent
+  const [picking, setPicking] = useState(false);
+  const farms = useQuery({ queryKey: ['ops', 'bootstrap'], queryFn: () => api.opsBootstrap(), staleTime: 300_000 });
+  const scope = { ...(farm ? { farm } : {}), ...(date ? { date } : {}) };
   const board = useQuery({
-    queryKey: ['handovers', 'board', status],
-    queryFn: () => api.handoverBoard(status ? { status } : {}),
+    queryKey: ['handovers', 'board', status, farm, date],
+    queryFn: () => api.handoverBoard({ ...scope, ...(status ? { status } : {}) }),
     enabled: view === 'handovers',
   });
-  const book = useQuery({ queryKey: ['ob', 'board'], queryFn: () => api.obList({ hours: 24 }), enabled: view === 'book' });
+  const book = useQuery({
+    queryKey: ['ob', 'board', farm, date],
+    queryFn: () => api.obList({ ...scope, hours: 24 }),
+    enabled: view === 'book',
+  });
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+  const recentLabel = view === 'handovers' ? 'Last 2 days' : 'Last 24 h';
+  const when = date ? (date === today ? 'today' : date === yesterday ? 'yesterday' : `on ${date}`) : null;
   const active = view === 'handovers' ? board : book;
 
   return (
@@ -55,6 +71,48 @@ export default function CommandCenterHandoversScreen() {
         onChange={setView}
       />
       <View style={{ height: spacing.md }} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        {[
+          { v: null, l: recentLabel },
+          { v: today, l: 'Today' },
+          { v: yesterday, l: 'Yesterday' },
+        ].map((d) => (
+          <Pressable key={d.l} style={[s.chip, date === d.v && s.chipOn]} onPress={() => setDate(d.v)}>
+            <Text style={[s.chipText, date === d.v && s.chipTextOn]}>{d.l}</Text>
+          </Pressable>
+        ))}
+        <Pressable
+          style={[s.chip, date && date !== today && date !== yesterday ? s.chipOn : null]}
+          onPress={() => setPicking(true)}
+        >
+          <Text style={[s.chipText, date && date !== today && date !== yesterday ? s.chipTextOn : null]}>
+            {date && date !== today && date !== yesterday ? date : 'Pick a day'}
+          </Text>
+        </Pressable>
+      </ScrollView>
+      {picking ? (
+        <DateTimePicker
+          value={date ? new Date(`${date}T12:00:00`) : new Date()}
+          mode="date"
+          maximumDate={new Date()}
+          onChange={(e, d) => {
+            if (Platform.OS === 'android') setPicking(false);
+            if (e.type === 'set' && d) {
+              setDate(format(d, 'yyyy-MM-dd'));
+              setPicking(false);
+            }
+          }}
+        />
+      ) : null}
+      {(farms.data?.farms ?? []).length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+          {[{ name: '' }, ...(farms.data?.farms ?? [])].map((f) => (
+            <Pressable key={f.name || 'all'} style={[s.chip, farm === f.name && s.chipOn]} onPress={() => setFarm(f.name)}>
+              <Text style={[s.chipText, farm === f.name && s.chipTextOn]}>{f.name || 'All farms'}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
 
       {view === 'handovers' && isHead ? (
         <Pressable style={s.headBtn} onPress={() => router.push('/handover-head')}>
@@ -72,7 +130,7 @@ export default function CommandCenterHandoversScreen() {
               </Pressable>
             ))}
           </ScrollView>
-          {(board.data ?? []).length === 0 ? <Text style={s.muted}>No handovers in the last 2 days.</Text> : null}
+          {(board.data ?? []).length === 0 ? <Text style={s.muted}>No handovers {when ?? 'in the last 2 days'}{farm ? ` at ${farm}` : ''}.</Text> : null}
           {(board.data ?? []).map((h) => (
             <Pressable
               key={h.name}
@@ -82,8 +140,9 @@ export default function CommandCenterHandoversScreen() {
               <View style={[s.dot, { backgroundColor: STATUS_COLOR[h.status] ?? COLORS.textMuted }]} />
               <View style={{ flex: 1 }}>
                 <Text style={s.rowTitle}>
-                  {h.post || h.farm}
-                  {h.post ? ` · ${h.farm}` : ''}
+                  {h.handover_type === 'Security Head'
+                    ? `Security Head duty · ${(h.farms ?? [h.farm]).length} farm${(h.farms ?? [h.farm]).length === 1 ? '' : 's'}`
+                    : `${h.post || h.farm}${h.post ? ` · ${h.farm}` : ''}`}
                 </Text>
                 <Text style={s.rowSub}>
                   {h.outgoing_name} → {h.incoming_name} · {fmtDateTime(iso(h.handed_over_at))}
@@ -101,7 +160,7 @@ export default function CommandCenterHandoversScreen() {
         </>
       ) : (
         <>
-          {(book.data?.entries ?? []).length === 0 ? <Text style={s.muted}>Nothing written in the last 24 hours.</Text> : null}
+          {(book.data?.entries ?? []).length === 0 ? <Text style={s.muted}>Nothing written {when ?? 'in the last 24 hours'}{farm ? ` at ${farm}` : ''}.</Text> : null}
           {(book.data?.entries ?? []).map((e) => (
             <View key={e.name}>
               <Text style={s.farm}>{e.farm}</Text>

@@ -75,3 +75,72 @@ export async function pingLocation(input: PingLocationInput): Promise<PingLocati
   );
   return unwrap<PingLocationResult>(res.data.message);
 }
+
+// --- Responding to an SOS (api/sos_place.py) ------------------------------
+
+export type SosShape = {
+  name: string;
+  type: string;
+  colour: string;
+  inside: boolean;
+  distance_m: number;
+  geometries: { type: string; coordinates: unknown }[];
+};
+export type SosResponder = {
+  user: string;
+  name: string;
+  status: 'Responding' | 'Arrived' | 'Stopped';
+  distance_m: number | null;
+  at: string;
+};
+export type SosPlace = {
+  latitude: number;
+  longitude: number;
+  farm: string | null;
+  farm_distance_m: number;
+  inside: { name: string; type: string; farm: string }[];
+  nearby: { name: string; type: string; farm: string; distance_m: number; direction: string }[];
+  checkpoints: {
+    name: string;
+    farm: string;
+    hint: string;
+    distance_m: number;
+    direction: string;
+    latitude: number;
+    longitude: number;
+  }[];
+  shapes: SosShape[];
+  /** "Inside Block 12 (Saboti). 37 m E of Block 10." */
+  text: string;
+  /** The guard's phone has sent a newer position since the SOS. */
+  moved: boolean;
+  position_at: string | null;
+  responders: SosResponder[];
+};
+
+export async function getSosPlace(input: {
+  latitude?: number | null;
+  longitude?: number | null;
+  incident?: string;
+}): Promise<SosPlace> {
+  const res = await client.get<{ message: SosPlace }>(
+    '/api/method/upande_security.api.sos_place.sos_place',
+    { params: input },
+  );
+  return res.data.message;
+}
+
+export async function respondToSos(input: {
+  incident: string;
+  status: SosResponder['status'];
+  latitude?: number;
+  longitude?: number;
+  sos_latitude?: number | null;
+  sos_longitude?: number | null;
+}): Promise<{ ok: boolean; distance_m: number | null; responders: SosResponder[] }> {
+  const res = await client.post<{ message: { ok: boolean; distance_m: number | null; responders: SosResponder[] } }>(
+    '/api/method/upande_security.api.sos_place.respond_to_sos',
+    input,
+  );
+  return res.data.message;
+}

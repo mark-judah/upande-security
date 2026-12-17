@@ -6,6 +6,7 @@ import { getActivePatrol } from '@/lib/services/patrolDb';
 import { flushAllPatrolPending } from '@/lib/services/patrolGpsSync';
 import { toFrappeDateTime } from '@/lib/utils/date';
 import { callEmergencyNumber, type EmergencyCallResult } from '@/lib/utils/emergencyCall';
+import { startSosFollow } from '@/lib/services/locationPing';
 
 // Resolved lazily so the app still boots in runtimes that don't include the
 // native module (Expo Go, a stale dev client). When unavailable, SOS becomes a
@@ -182,6 +183,7 @@ async function triggerSos(): Promise<SosResult> {
       description: 'SOS',
     });
     incidentName = created.name;
+    startSosFollow();
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'incident create failed';
     return { status: 'error', error: msg, call };

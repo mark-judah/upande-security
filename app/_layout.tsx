@@ -218,6 +218,7 @@ export default function RootLayout() {
                   <Stack.Screen name="incident-new" />
                   <Stack.Screen name="patrol-active" />
                   <Stack.Screen name="sos-alert" />
+                  <Stack.Screen name="sos-respond" />
                   <Stack.Screen name="my-visitors" />
                   <Stack.Screen name="visit-new" />
                   {/* Command Center sub-screens — pushed from the
@@ -237,6 +238,7 @@ export default function RootLayout() {
                   <Stack.Screen name="command-center-corrections" />
                   <Stack.Screen name="command-center-cctv" />
                   <Stack.Screen name="command-center-handovers" />
+                  <Stack.Screen name="command-center-visits" />
                   <Stack.Screen name="handover" />
                   <Stack.Screen name="handover-head" />
                   <Stack.Screen name="handover-view" />

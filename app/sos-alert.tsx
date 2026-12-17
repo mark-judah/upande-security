@@ -4,6 +4,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import * as Location from 'expo-location';
+import { useQuery } from '@tanstack/react-query';
+import { getSosPlace, respondToSos } from '@/lib/api/sosAlert';
 import { SosLocationMap } from '@/components/sos/SosLocationMap';
 import { Button } from '@/src/core/ui/Button';
 import { COLORS, fontFamily, fontSize, spacing, borderRadius } from '@/src/core/theme';
@@ -13,8 +16,10 @@ import { COLORS, fontFamily, fontSize, spacing, borderRadius } from '@/src/core/
  * notification tap (see lib/services/nearbyAlert.ts) or, while the app is
  * already foregrounded, automatically as soon as the push is received.
  *
- * v1 is a courtesy UI only — "I'm responding" / "Dismiss" both just leave
- * the screen. There is no two-way acknowledgement sent to the server.
+ * "I'm responding" tells the server (the farm's Security Heads are told) and
+ * opens the responder map, which guides the guard in. "Dismiss" just leaves.
+ * The place line ("Inside Block 12 (Saboti)...") comes with the push and is
+ * refreshed from api/sos_place.py.
  */
 export default function SosAlertScreen() {
   const params = useLocalSearchParams<{
@@ -23,6 +28,7 @@ export default function SosAlertScreen() {
     longitude?: string;
     incident_name?: string;
     distance_m?: string;
+    place?: string;
   }>();
 
   const guardName = params.guard_name || 'A guard';
@@ -38,6 +44,42 @@ export default function SosAlertScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => sub.remove();
   }, []);
+
+  const place = useQuery({
+    queryKey: ['sos-place', incidentName, lat, lng],
+    queryFn: () => getSosPlace({ latitude: lat, longitude: lng, incident: incidentName || undefined }),
+    enabled: lat != null && lng != null,
+    retry: 1,
+  });
+  const placeText = place.data?.text || params.place || '';
+
+  function respond() {
+    if (incidentName) {
+      // Best-effort: the map must open even when this fails.
+      Location.getLastKnownPositionAsync()
+        .then((pos) =>
+          respondToSos({
+            incident: incidentName,
+            status: 'Responding',
+            latitude: pos?.coords.latitude,
+            longitude: pos?.coords.longitude,
+            sos_latitude: lat,
+            sos_longitude: lng,
+          }),
+        )
+        .catch(() => {});
+    }
+    router.replace({
+      pathname: '/sos-respond',
+      params: {
+        guard_name: params.guard_name ?? '',
+        latitude: params.latitude ?? '',
+        longitude: params.longitude ?? '',
+        incident_name: incidentName,
+        place: placeText,
+      },
+    });
+  }
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -56,6 +98,7 @@ export default function SosAlertScreen() {
           </View>
           <Text style={s.title}>SOS — {guardName} needs help</Text>
           {distanceLabel ? <Text style={s.subtitle}>{distanceLabel}</Text> : null}
+          {placeText ? <Text style={s.place}>{placeText}</Text> : null}
           {incidentName ? <Text style={s.incident}>Incident: {incidentName}</Text> : null}
         </View>
 
@@ -64,7 +107,7 @@ export default function SosAlertScreen() {
         </View>
 
         <View style={s.actions}>
-          <Button label="I'm responding" iconLeft="walk-outline" onPress={close} />
+          <Button label="I'm responding" iconLeft="walk-outline" onPress={respond} />
           <Button
             label="Dismiss"
             variant="outline"
@@ -102,6 +145,13 @@ const s = StyleSheet.create({
     fontFamily: fontFamily.semiBold,
     fontSize: fontSize.lg,
     color: COLORS.textOnPrimary,
+  },
+  place: {
+    fontFamily: fontFamily.semiBold,
+    fontSize: fontSize.md,
+    color: COLORS.textOnPrimary,
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
   incident: {
     fontFamily: fontFamily.regular,
