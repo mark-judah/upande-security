@@ -238,6 +238,7 @@ export default function RootLayout() {
                   <Stack.Screen name="command-center-cctv" />
                   <Stack.Screen name="command-center-handovers" />
                   <Stack.Screen name="handover" />
+                  <Stack.Screen name="handover-head" />
                   <Stack.Screen name="handover-view" />
                 </Stack>
               </AppDrawerItems>

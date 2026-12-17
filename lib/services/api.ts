@@ -95,11 +95,38 @@ export type Handover = {
   notes: string;
   summary: string;
   response_note: string;
+  /** 'Security Head': a head handing their duty to the next head. */
+  handover_type?: 'Post' | 'Security Head';
+  farms?: string[];
   items?: HandoverItem[];
-  summary_data?: HandoverSummary | null;
+  summary_data?: HandoverSummary | HeadHandoverSummary | null;
   shift_start?: string | null;
   shift_end?: string | null;
 };
+export type HeadHandoverSummary = {
+  farms: {
+    farm: string;
+    visitors_inside: number;
+    still_inside: number;
+    open_incidents: number;
+    pending_handovers: number;
+    disputed_handovers: number;
+  }[];
+  farms_covered: number;
+  open_incidents: { name: string; farm: string; what: string; severity: string; status: string }[];
+};
+export type HeadCandidate = { user: string; name: string; shared: number; farms: string };
+export type HeadHandoverPrep = {
+  farms: string[];
+  since: string;
+  equipment: { item: string; expected_qty: number }[];
+  summary: HeadHandoverSummary;
+  candidates: HeadCandidate[];
+  pending: Handover | null;
+};
+export function isHeadSummary(x: HandoverSummary | HeadHandoverSummary | null | undefined): x is HeadHandoverSummary {
+  return Boolean(x && 'farms_covered' in x);
+}
 export type HandoverCandidate = { user: string; name: string; shift: string; post: string; starts: string; same_post: boolean };
 export type HandoverPrep = {
   farm: string;
@@ -2647,6 +2674,14 @@ export const api = {
   /** Search the person taking over when the roster lists nobody / the wrong person. */
   handoverSearch: (query: string) =>
     call<HandoverSearchHit[]>('upande_security.api.occurrence_book.search_handover_guards', { query }),
+  /** Security Head hands their duty to the next Security Head. */
+  headHandoverPrepare: () => call<HeadHandoverPrep>('upande_security.api.occurrence_book.prepare_head_handover'),
+  headHandoverSubmit: (incoming_user: string, items: HandoverItem[], notes: string) =>
+    call<Handover>('upande_security.api.occurrence_book.submit_head_handover', {
+      incoming_user,
+      items: JSON.stringify(items),
+      notes,
+    }),
   handoverCancel: (name: string) => call<Handover>('upande_security.api.occurrence_book.cancel_handover', { name }),
   handoverMine: () => call<{ to_take_over: Handover[]; mine: Handover[] }>('upande_security.api.occurrence_book.my_handovers'),
   handoverGet: (name: string) => call<Handover>('upande_security.api.occurrence_book.get_handover', { name }),

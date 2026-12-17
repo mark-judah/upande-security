@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Segmented } from '@/src/core/ui/Segmented';
 import { api } from '@/lib/services/api';
+import { useIsSecurityHead } from '@/lib/hooks/useSessionInfo';
 import { ObEntryCard, iso } from '@/components/ob/ObEntryCard';
 import { fmtDateTime } from '@/lib/utils/date';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
@@ -25,6 +26,7 @@ const STATUS_COLOR: Record<string, string> = {
 
 export default function CommandCenterHandoversScreen() {
   const [view, setView] = useState<View_>('handovers');
+  const isHead = useIsSecurityHead();
   const [status, setStatus] = useState<string | null>(null);
   const board = useQuery({
     queryKey: ['handovers', 'board', status],
@@ -54,6 +56,13 @@ export default function CommandCenterHandoversScreen() {
       />
       <View style={{ height: spacing.md }} />
 
+      {view === 'handovers' && isHead ? (
+        <Pressable style={s.headBtn} onPress={() => router.push('/handover-head')}>
+          <Ionicons name="shield-outline" size={20} color="#fff" />
+          <Text style={s.headBtnText}>Hand over my Security Head duty</Text>
+          <Ionicons name="chevron-forward" size={18} color="#fff" />
+        </Pressable>
+      ) : null}
       {view === 'handovers' ? (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
@@ -106,6 +115,16 @@ export default function CommandCenterHandoversScreen() {
 }
 
 const s = StyleSheet.create({
+  headBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: COLORS.primary,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  headBtnText: { flex: 1, fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: '#fff' },
   chips: { gap: spacing.xs, paddingBottom: spacing.md },
   chip: {
     paddingHorizontal: spacing.md,

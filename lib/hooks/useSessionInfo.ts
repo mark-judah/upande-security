@@ -68,6 +68,13 @@ export function useOccurrenceBookOn(): boolean {
   return data?.features?.feature_occurrence_book === true;
 }
 
+/** Security Head handing their duty to the next Security Head
+ *  (api/occurrence_book.submit_head_handover). */
+export function useIsSecurityHead(): boolean {
+  const { data } = useSessionInfo();
+  return data?.features?.feature_occurrence_book === true && (data?.roles ?? []).includes('Security Head');
+}
+
 /** Reviewing handovers (Command Center board) is for Security Heads and
  *  System Managers - mirrors REVIEW_ROLES in api/occurrence_book.py. */
 export function useCanReviewHandovers(): boolean {

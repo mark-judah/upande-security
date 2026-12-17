@@ -7,7 +7,7 @@ import { Screen } from '@/src/core/ui/Screen';
 import { Card } from '@/src/core/ui/Card';
 import { useAuthStore } from '@/src/core/auth/store';
 import { useQuery } from '@tanstack/react-query';
-import { useCanTracePipeline, useOccurrenceBookOn, useSessionInfo } from '@/lib/hooks/useSessionInfo';
+import { useCanTracePipeline, useIsSecurityHead, useOccurrenceBookOn, useSessionInfo } from '@/lib/hooks/useSessionInfo';
 import { api } from '@/lib/services/api';
 import { useDailySummary } from '@/lib/hooks/useDailySummary';
 import { useIncidents } from '@/lib/hooks/useIncidents';
@@ -106,7 +106,12 @@ export default function HomeScreen() {
     refetchInterval: 60_000,
   });
   const toTakeOver = handovers.data?.to_take_over ?? [];
-  const lastMine = handovers.data?.mine?.[0];
+  const isHead = useIsSecurityHead();
+  // A Security Head who is not also a gate guard has no post to hand over.
+  const isGuard = (session.data?.roles ?? []).some((r) => r === 'Gate Guard' || r === 'Security Guard');
+  const mineList = handovers.data?.mine ?? [];
+  const lastMine = mineList.find((h) => h.handover_type !== 'Security Head');
+  const lastMineHead = mineList.find((h) => h.handover_type === 'Security Head');
   const name = session.data?.full_name || email || 'Security user';
   const sh = shift.data;
 
@@ -204,6 +209,28 @@ export default function HomeScreen() {
               <Ionicons name="chevron-forward" size={18} color="#fff" />
             </Pressable>
           ))}
+          {isHead ? (
+            <Pressable
+              onPress={() => router.push('/handover-head')}
+              style={({ pressed }) => [s.handoverBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="shield-outline" size={20} color={COLORS.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.incidentText}>Hand over Security Head duty</Text>
+                {lastMineHead && lastMineHead.status !== 'Cancelled' ? (
+                  <Text
+                    style={[s.handoverState, { color: lastMineHead.status === 'Pending' ? COLORS.warn : lastMineHead.status === 'Disputed' ? COLORS.danger : COLORS.success }]}
+                    numberOfLines={1}
+                  >
+                    {lastMineHead.status === 'Pending'
+                      ? `Waiting for ${lastMineHead.incoming_name}`
+                      : `${lastMineHead.status} by ${lastMineHead.incoming_name}`}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
+          ) : null}
+          {!isHead || isGuard ? (
           <Pressable
               onPress={() => router.push('/handover')}
               style={({ pressed }) => [s.handoverBtn, pressed && { opacity: 0.7 }]}
@@ -223,6 +250,7 @@ export default function HomeScreen() {
                 ) : null}
               </View>
             </Pressable>
+          ) : null}
         </>
       ) : null}
       {/* Hosts: their own visitors - waiting for approval, today, upcoming. */}

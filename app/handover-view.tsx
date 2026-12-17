@@ -6,9 +6,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Button } from '@/src/core/ui/Button';
 import { Input } from '@/src/core/ui/Input';
-import { api } from '@/lib/services/api';
+import { api, isHeadSummary } from '@/lib/services/api';
 import { useFeedback } from '@/lib/hooks/useFeedback';
 import { HandoverSummaryCard } from '@/components/ob/HandoverSummaryCard';
+import { HeadSummaryCard } from '@/components/ob/HeadSummaryCard';
 import { iso } from '@/components/ob/ObEntryCard';
 import { fmtDateTime } from '@/lib/utils/date';
 import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/theme';
@@ -61,8 +62,9 @@ export default function HandoverViewScreen() {
       ),
     onSuccess: (r) => {
       done();
-      if (r.status === 'Accepted') feedback.success('You have taken over the post.');
-      else feedback.warning('Handover disputed. Your Security Head has been told.');
+      const head = r.handover_type === 'Security Head';
+      if (r.status === 'Accepted') feedback.success(head ? 'You have taken over Security Head duty.' : 'You have taken over the post.');
+      else feedback.warning(head ? 'Handover disputed. They have been told.' : 'Handover disputed. Your Security Head has been told.');
       router.replace('/');
     },
     onError: (e) => feedback.error(e instanceof Error ? e.message : 'Could not save'),
@@ -72,7 +74,7 @@ export default function HandoverViewScreen() {
     onSuccess: () => {
       done();
       feedback.success('Handover withdrawn. You can hand over again.');
-      router.replace('/handover');
+      router.replace(h?.handover_type === 'Security Head' ? '/handover-head' : '/handover');
     },
     onError: (e) => feedback.error(e instanceof Error ? e.message : 'Could not cancel'),
   });
@@ -106,12 +108,18 @@ export default function HandoverViewScreen() {
 
           {h.notes ? (
             <View style={s.card}>
-              <Text style={s.cardTitle}>Notes for the next guard</Text>
+              <Text style={s.cardTitle}>
+                {h.handover_type === 'Security Head' ? 'Notes for the next Security Head' : 'Notes for the next guard'}
+              </Text>
               <Text style={s.text}>{h.notes}</Text>
             </View>
           ) : null}
 
-          {h.summary_data ? <HandoverSummaryCard summary={h.summary_data} /> : null}
+          {isHeadSummary(h.summary_data) ? (
+            <HeadSummaryCard summary={h.summary_data} />
+          ) : h.summary_data ? (
+            <HandoverSummaryCard summary={h.summary_data} />
+          ) : null}
 
           <Text style={s.section}>Equipment</Text>
           <View style={s.card}>
