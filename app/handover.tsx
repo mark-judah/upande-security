@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Button } from '@/src/core/ui/Button';
@@ -24,18 +24,19 @@ const CONDITIONS: HandoverItem['condition'][] = ['Good', 'Needs Attention', 'Mis
 export default function HandoverScreen() {
   const qc = useQueryClient();
   const feedback = useFeedback();
-  const prep = useQuery({ queryKey: ['handovers', 'prepare'], queryFn: () => api.handoverPrepare() });
+  // One retry only: a refusal (e.g. no farm) should show at once, not after
+  // React Query's default 3 retries with back-off.
+  const prep = useQuery({ queryKey: ['handovers', 'prepare'], queryFn: () => api.handoverPrepare(), retry: 1 });
   const [items, setItems] = useState<HandoverItem[]>([]);
   const [notes, setNotes] = useState('');
   const [incoming, setIncoming] = useState<string | null>(null);
   const [newItem, setNewItem] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [picked, setPicked] = useState<HandoverSearchHit | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 350);
+    const t = setTimeout(() => setDebounced(query.trim()), 300);
     return () => clearTimeout(t);
   }, [query]);
 
@@ -44,6 +45,10 @@ export default function HandoverScreen() {
     queryFn: () => api.handoverSearch(debounced),
     enabled: debounced.length >= 2,
     staleTime: 60_000,
+    // No retries: each keystroke is a new search, and a refusal should show at once.
+    retry: false,
+    // Keep the last results on screen while the next search loads.
+    placeholderData: keepPreviousData,
   });
 
   const pickCandidate = (user: string) => {
@@ -70,7 +75,6 @@ export default function HandoverScreen() {
     );
     const sameFirst = prep.data.candidates[0];
     if (sameFirst?.same_post && prep.data.candidates.filter((c) => c.same_post).length === 1) setIncoming(sameFirst.user);
-    if (prep.data.candidates.length === 0) setSearchOpen(true);
   }, [prep.data]);
 
   const submit = useMutation({
@@ -205,7 +209,7 @@ export default function HandoverScreen() {
           <Text style={s.section}>Who is taking over?</Text>
           {p.candidates.length === 0 ? (
             <Text style={[s.muted, { marginBottom: spacing.sm }]}>
-              Nobody is on the roster to take over here. Search for the person taking over.
+              Nobody is on the roster to take over here.
             </Text>
           ) : null}
           {p.candidates.map((c) => (
@@ -241,47 +245,43 @@ export default function HandoverScreen() {
             </Pressable>
           ) : null}
 
-          {searchOpen ? (
-            <View style={{ marginBottom: spacing.sm }}>
-              <Input
-                placeholder="Search name or employee number"
-                value={query}
-                onChangeText={setQuery}
-                autoCorrect={false}
-                autoCapitalize="words"
-              />
-              {query.trim().length > 0 && query.trim().length < 2 ? (
-                <Text style={s.muted}>Type at least 2 letters.</Text>
-              ) : null}
-              {search.isFetching ? <Text style={s.muted}>Searching...</Text> : null}
-              {search.error ? (
-                <Text style={s.muted}>
-                  {search.error instanceof Error ? search.error.message : 'Search failed'}
-                </Text>
-              ) : null}
-              {debounced.length >= 2 && search.data && search.data.length === 0 && !search.isFetching ? (
-                <Text style={s.muted}>
-                  Nobody with an app login matches "{debounced}". They need a login to accept the handover.
-                </Text>
-              ) : null}
-              {(debounced.length >= 2 ? search.data ?? [] : [])
-                .filter((h) => h.user !== picked?.user)
-                .map((h) => (
-                  <Pressable key={h.user} style={s.cand} onPress={() => pickHit(h)}>
-                    <Ionicons name="person-outline" size={20} color={COLORS.text} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.itemName}>{h.name}</Text>
-                      <Text style={s.muted}>{hitDetail(h)}</Text>
-                    </View>
-                  </Pressable>
-                ))}
-            </View>
-          ) : (
-            <Pressable onPress={() => setSearchOpen(true)} hitSlop={8} style={s.searchLink}>
-              <Ionicons name="search" size={16} color={COLORS.primary} />
-              <Text style={s.searchLinkText}>Someone else is taking over? Search</Text>
-            </Pressable>
-          )}
+          <Text style={[s.muted, { marginBottom: spacing.xs }]}>
+            {p.candidates.length ? 'Not on the list? Search for the person taking over:' : 'Search for the person taking over:'}
+          </Text>
+          <View style={{ marginBottom: spacing.sm }}>
+            <Input
+              placeholder="Search name or employee number"
+              value={query}
+              onChangeText={setQuery}
+              autoCorrect={false}
+              autoCapitalize="words"
+            />
+            {query.trim().length > 0 && query.trim().length < 2 ? (
+              <Text style={s.muted}>Type at least 2 letters.</Text>
+            ) : null}
+            {search.isFetching ? <Text style={s.muted}>Searching...</Text> : null}
+            {search.error ? (
+              <Text style={s.muted}>
+                {search.error instanceof Error ? search.error.message : 'Search failed'}
+              </Text>
+            ) : null}
+            {debounced.length >= 2 && search.data && search.data.length === 0 && !search.isFetching ? (
+              <Text style={s.muted}>
+                Nobody with an app login matches "{debounced}". They need a login to accept the handover.
+              </Text>
+            ) : null}
+            {(debounced.length >= 2 ? search.data ?? [] : [])
+              .filter((h) => h.user !== picked?.user)
+              .map((h) => (
+                <Pressable key={h.user} style={s.cand} onPress={() => pickHit(h)}>
+                  <Ionicons name="person-outline" size={20} color={COLORS.text} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.itemName}>{h.name}</Text>
+                    <Text style={s.muted}>{hitDetail(h)}</Text>
+                  </View>
+                </Pressable>
+              ))}
+          </View>
 
           <Button
             label="Hand Over"
@@ -351,6 +351,4 @@ const s = StyleSheet.create({
     borderColor: COLORS.border,
   },
   candOn: { borderColor: COLORS.primary, borderWidth: 1.5 },
-  searchLink: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
-  searchLinkText: { fontFamily: fontFamily.medium, fontSize: fontSize.sm, color: COLORS.primary },
 });
