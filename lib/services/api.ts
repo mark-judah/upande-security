@@ -67,6 +67,14 @@ export type HandoverItem = {
   received?: boolean;
   remark: string;
 };
+export type HandoverSearchHit = {
+  user: string;
+  name: string;
+  ref: string;
+  designation: string;
+  farm: string;
+  same_farm: boolean;
+};
 export type HandoverSummary = {
   visitors_inside: { name: string; visitor: string }[];
   still_inside: number;
@@ -2629,6 +2637,9 @@ export const api = {
   handoverPrepare: () => call<HandoverPrep>('upande_security.api.occurrence_book.prepare_handover'),
   handoverSubmit: (incoming_user: string, items: HandoverItem[], notes: string) =>
     call<Handover>('upande_security.api.occurrence_book.submit_handover', { incoming_user, items: JSON.stringify(items), notes }),
+  /** Search the person taking over when the roster lists nobody / the wrong person. */
+  handoverSearch: (query: string) =>
+    call<HandoverSearchHit[]>('upande_security.api.occurrence_book.search_handover_guards', { query }),
   handoverCancel: (name: string) => call<Handover>('upande_security.api.occurrence_book.cancel_handover', { name }),
   handoverMine: () => call<{ to_take_over: Handover[]; mine: Handover[] }>('upande_security.api.occurrence_book.my_handovers'),
   handoverGet: (name: string) => call<Handover>('upande_security.api.occurrence_book.get_handover', { name }),

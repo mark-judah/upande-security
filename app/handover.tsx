@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Button } from '@/src/core/ui/Button';
 import { Input } from '@/src/core/ui/Input';
-import { api, type HandoverItem } from '@/lib/services/api';
+import { api, type HandoverItem, type HandoverSearchHit } from '@/lib/services/api';
 import { useFeedback } from '@/lib/hooks/useFeedback';
 import { HandoverSummaryCard } from '@/components/ob/HandoverSummaryCard';
 import { fmtDateTime } from '@/lib/utils/date';
@@ -16,6 +16,8 @@ import { borderRadius, COLORS, fontFamily, fontSize, spacing } from '@/src/core/
 // End of shift: hand the post over to the next guard - the post's equipment
 // (from Security Ops Settings), notes for the next shift, and a summary the
 // server fills in. The incoming guard accepts or disputes it on their phone.
+// Farms without a roster (or when the listed guard isn't the one taking over)
+// search for the person instead.
 
 const CONDITIONS: HandoverItem['condition'][] = ['Good', 'Needs Attention', 'Missing'];
 
@@ -27,6 +29,33 @@ export default function HandoverScreen() {
   const [notes, setNotes] = useState('');
   const [incoming, setIncoming] = useState<string | null>(null);
   const [newItem, setNewItem] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [picked, setPicked] = useState<HandoverSearchHit | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query.trim()), 350);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const search = useQuery({
+    queryKey: ['handovers', 'search', debounced],
+    queryFn: () => api.handoverSearch(debounced),
+    enabled: debounced.length >= 2,
+    staleTime: 60_000,
+  });
+
+  const pickCandidate = (user: string) => {
+    setIncoming(user);
+    setPicked(null);
+  };
+  const pickHit = (hit: HandoverSearchHit) => {
+    setIncoming(hit.user);
+    setPicked(hit);
+    setQuery('');
+    setDebounced('');
+  };
 
   useEffect(() => {
     if (!prep.data) return;
@@ -41,6 +70,7 @@ export default function HandoverScreen() {
     );
     const sameFirst = prep.data.candidates[0];
     if (sameFirst?.same_post && prep.data.candidates.filter((c) => c.same_post).length === 1) setIncoming(sameFirst.user);
+    if (prep.data.candidates.length === 0) setSearchOpen(true);
   }, [prep.data]);
 
   const submit = useMutation({
@@ -174,12 +204,12 @@ export default function HandoverScreen() {
 
           <Text style={s.section}>Who is taking over?</Text>
           {p.candidates.length === 0 ? (
-            <Text style={s.muted}>
-              Nobody is rostered to take over here. Ask your Security Head to put the next guard on the roster.
+            <Text style={[s.muted, { marginBottom: spacing.sm }]}>
+              Nobody is on the roster to take over here. Search for the person taking over.
             </Text>
           ) : null}
           {p.candidates.map((c) => (
-            <Pressable key={c.user} style={[s.cand, incoming === c.user && s.candOn]} onPress={() => setIncoming(c.user)}>
+            <Pressable key={c.user} style={[s.cand, incoming === c.user && s.candOn]} onPress={() => pickCandidate(c.user)}>
               <Ionicons
                 name={incoming === c.user ? 'radio-button-on' : 'radio-button-off'}
                 size={20}
@@ -195,6 +225,64 @@ export default function HandoverScreen() {
             </Pressable>
           ))}
 
+          {picked ? (
+            <Pressable
+              style={[s.cand, s.candOn]}
+              onPress={() => {
+                setPicked(null);
+                setIncoming(null);
+              }}
+            >
+              <Ionicons name="radio-button-on" size={20} color={COLORS.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.itemName}>{picked.name}</Text>
+                <Text style={s.muted}>{hitDetail(picked)}</Text>
+              </View>
+            </Pressable>
+          ) : null}
+
+          {searchOpen ? (
+            <View style={{ marginBottom: spacing.sm }}>
+              <Input
+                placeholder="Search name or employee number"
+                value={query}
+                onChangeText={setQuery}
+                autoCorrect={false}
+                autoCapitalize="words"
+              />
+              {query.trim().length > 0 && query.trim().length < 2 ? (
+                <Text style={s.muted}>Type at least 2 letters.</Text>
+              ) : null}
+              {search.isFetching ? <Text style={s.muted}>Searching...</Text> : null}
+              {search.error ? (
+                <Text style={s.muted}>
+                  {search.error instanceof Error ? search.error.message : 'Search failed'}
+                </Text>
+              ) : null}
+              {debounced.length >= 2 && search.data && search.data.length === 0 && !search.isFetching ? (
+                <Text style={s.muted}>
+                  Nobody with an app login matches "{debounced}". They need a login to accept the handover.
+                </Text>
+              ) : null}
+              {(debounced.length >= 2 ? search.data ?? [] : [])
+                .filter((h) => h.user !== picked?.user)
+                .map((h) => (
+                  <Pressable key={h.user} style={s.cand} onPress={() => pickHit(h)}>
+                    <Ionicons name="person-outline" size={20} color={COLORS.text} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.itemName}>{h.name}</Text>
+                      <Text style={s.muted}>{hitDetail(h)}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+            </View>
+          ) : (
+            <Pressable onPress={() => setSearchOpen(true)} hitSlop={8} style={s.searchLink}>
+              <Ionicons name="search" size={16} color={COLORS.primary} />
+              <Text style={s.searchLinkText}>Someone else is taking over? Search</Text>
+            </Pressable>
+          )}
+
           <Button
             label="Hand Over"
             iconLeft="swap-horizontal"
@@ -207,6 +295,12 @@ export default function HandoverScreen() {
       ) : null}
     </Screen>
   );
+}
+
+function hitDetail(h: HandoverSearchHit) {
+  return [h.ref, h.designation, h.farm ? (h.same_farm ? h.farm : `${h.farm} (other farm)`) : '']
+    .filter(Boolean)
+    .join(' · ');
 }
 
 const s = StyleSheet.create({
@@ -257,4 +351,6 @@ const s = StyleSheet.create({
     borderColor: COLORS.border,
   },
   candOn: { borderColor: COLORS.primary, borderWidth: 1.5 },
+  searchLink: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
+  searchLinkText: { fontFamily: fontFamily.medium, fontSize: fontSize.sm, color: COLORS.primary },
 });
