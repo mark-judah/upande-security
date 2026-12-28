@@ -1,0 +1,42 @@
+diff --git a/node_modules/@upande/mobile-kit/src/ui/KitFab.tsx b/node_modules/@upande/mobile-kit/src/ui/KitFab.tsx
+index deb9442..6a6056c 100644
+--- a/node_modules/@upande/mobile-kit/src/ui/KitFab.tsx
++++ b/node_modules/@upande/mobile-kit/src/ui/KitFab.tsx
+@@ -188,13 +188,17 @@ function FabOverlay() {
+ 
+   return (
+     <View pointerEvents="box-none" style={styles.layer}>
++      {/* Two views on purpose: the outer one is moved by the finger (a JS-driven animation), the inner one is scaled by
++          the press (a native-driven one). React Native throws when both drive the SAME view - the app force-closed
++          when the button was released after a press. */}
+       <Animated.View
+         {...responder.panHandlers}
+         accessible
+         accessibilityRole="button"
+         accessibilityLabel={activityLabel(activity)}
+-        style={[styles.fab, { backgroundColor: cfg.theme.primary, opacity: hold != null ? 1 : 0.9, transform: [...pos.getTranslateTransform(), { scale: press }] }]}
++        style={[styles.fab, { transform: pos.getTranslateTransform() }]}
+       >
++      <Animated.View style={[styles.face, { backgroundColor: cfg.theme.primary, opacity: hold != null ? 1 : 0.9, transform: [{ scale: press }] }]}>
+         <Ionicons name={opening ? 'camera' : hold != null && hold > 0.25 ? 'camera-outline' : 'settings-outline'} size={22} color={cfg.theme.textOnPrimary} />
+         {hold != null ? (
+           <View pointerEvents="none" style={styles.ringHost}>
+@@ -206,6 +210,7 @@ function FabOverlay() {
+           </View>
+         ) : null}
+       </Animated.View>
++      </Animated.View>
+     </View>
+   );
+ }
+@@ -243,6 +248,10 @@ const styles = StyleSheet.create({
+     top: 0,
+     width: FAB_SIZE,
+     height: FAB_SIZE,
++  },
++  face: {
++    width: FAB_SIZE,
++    height: FAB_SIZE,
+     borderRadius: FAB_SIZE / 2,
+     alignItems: 'center',
+     justifyContent: 'center',
