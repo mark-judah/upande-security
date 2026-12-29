@@ -6,7 +6,7 @@ import {
   getLatestPatrolGpsPoint,
   type PatrolGpsPoint,
 } from './patrolDb';
-import { ensurePatrolSyncRunning } from './patrolGpsSync';
+import { ensurePatrolSyncRunning, flushAnyPendingPatrols } from './patrolGpsSync';
 import { haversineMeters, formatCapturedAt } from '@/lib/utils/haversine';
 
 export const PATROL_LOCATION_TASK = 'patrol-location-task';
@@ -19,6 +19,25 @@ const MIN_TRUST_RADIUS_M = 150;
 
 const WATCHDOG_INITIAL_DELAY_MS = 120_000;
 const WATCHDOG_INTERVAL_MS = 120_000;
+
+// Uploads started from the background location task, at most this often.
+// The 2-minute sync loop runs on a JS timer, which Android pauses while the
+// screen is off or the app is in the background - points then waited on the
+// phone until the guard opened the app (hours on a night patrol). The task
+// keeps firing every few seconds in the background, so it uploads instead.
+// Wall-clock throttle, not a timer: timers are exactly what is paused.
+const BACKGROUND_UPLOAD_MIN_GAP_MS = 60_000;
+let _lastBackgroundUploadAt = 0;
+
+function uploadFromBackground(): void {
+  const now = Date.now();
+  if (now - _lastBackgroundUploadAt < BACKGROUND_UPLOAD_MIN_GAP_MS) return;
+  _lastBackgroundUploadAt = now;
+  // Not awaited: a slow upload must not hold up storing the next fixes.
+  // flushAnyPendingPatrols skips while a previous sweep is still running;
+  // offline, the points stay queued and the next call retries them.
+  flushAnyPendingPatrols().catch(() => {});
+}
 
 let _activePatrol: { patrolTag: string; guard: string } | null = null;
 
@@ -127,11 +146,16 @@ TaskManager.defineTask(PATROL_LOCATION_TASK, async (payload) => {
       prevTs = loc.timestamp;
     }
 
-    if (!toInsert.length) return;
+    if (!toInsert.length) {
+      // Nothing new to store (standing still) - still ship what is queued.
+      uploadFromBackground();
+      return;
+    }
 
     for (let i = 0; i < toInsert.length; i += PATROL_DB_BATCH_SIZE) {
       await addPatrolGpsPoints(toInsert.slice(i, i + PATROL_DB_BATCH_SIZE));
     }
+    uploadFromBackground();
   } catch (e) {
     if (__DEV__) console.warn('[patrol-location-task]', e);
     // Swallow — a transient native failure (e.g. SQLite handle reclaimed)
